@@ -1,0 +1,13 @@
+{
+  "name": "forma",
+  "version": "0.1.0",
+  "description": "",
+  "main": "engine.js",
+  "scripts": {
+    "test": "node --test",
+    "lab": "node cli.js"
+  },
+  "keywords": [],
+  "author": "",
+  "type": "module"
+}
