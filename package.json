@@ -1,13 +1,18 @@
 {
-  "name": "forma",
+  "name": "rpt",
   "version": "0.1.0",
   "description": "",
   "main": "engine.js",
   "scripts": {
     "test": "node --test",
-    "lab": "node cli.js"
+    "lab": "node cli.js",
+    "build": "node build.js"
   },
   "keywords": [],
   "author": "",
-  "type": "module"
+  "type": "module",
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "lucide-static": "^1.94.0"
+  }
 }

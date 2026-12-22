@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  /><title>First ping · rpt</title
+  ><style>
+    /*CSS*/
+  </style>
+  <body>
+    <header>
+      <strong><i>layers</i>rpt</strong><span class="sep">/</span
+      ><span>First ping</span>
+      <div class="grow"></div>
+      <button id="reset" title="Reset lab"><i>rotate-ccw</i></button
+      ><button id="terminal"><i>terminal</i>Console</button
+      ><button id="guide" title="Toggle guide"><i>panel-right</i></button>
+    </header>
+    <main>
+      <section>
+        <div id="view">
+          <div id="world">
+            <svg id="wires"></svg>
+            <div id="devices"></div>
+          </div>
+        </div>
+        <div class="live"><b></b>Realtime</div>
+        <div id="status" hidden></div>
+        <nav>
+          <button data-tool="select" title="Select and move">
+            <i>mouse-pointer-2</i></button
+          ><em></em><button data-tool="pc" title="Add PC"><i>monitor</i></button
+          ><button data-tool="switch" title="Add switch"><i>router</i></button
+          ><button data-tool="cable" title="Connect a PC to a switch">
+            <i>cable</i>
+          </button>
+        </nav>
+        <footer>
+          <button id="out" title="Zoom out"><i>minus</i></button
+          ><span id="scale"></span
+          ><button id="in" title="Zoom in"><i>plus</i></button
+          ><button id="fit" title="Reset view"><i>scan</i></button>
+        </footer>
+      </section>
+      <aside id="side"></aside>
+    </main>
+    <dialog id="shell">
+      <div class="row">
+        <i>terminal</i>Lab console
+        <div class="grow"></div>
+        <button id="close"><i>x</i></button>
+      </div>
+      <pre id="log"></pre>
+      <form id="command">
+        ›
+        <input
+          id="line"
+          placeholder="Type help for commands"
+          autocomplete="off"
+        />
+      </form>
+    </dialog>
+    <script>
+      /*JS*/
+    </script>
+  </body>
+</html>
