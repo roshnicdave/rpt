@@ -35,3 +35,11 @@ test("invalid addresses leave state unchanged", () => {
     assert.throws(() => run(s, "ip PC2 " + ip + "/24"));
   assert.deepEqual(s, pair());
 });
+import { objective } from "./lesson.js";
+test("lesson follows actual host configuration", () => {
+  const s = initial();
+  run(s, "ip PC2 192.168.1.37/24");
+  assert.equal(objective(s, false).command, "ping PC1 192.168.1.37");
+  run(s, "disconnect PC2");
+  assert.equal(objective(s, false).action, "cable");
+});

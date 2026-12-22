@@ -3,18 +3,18 @@
   <meta charset="utf-8" /><meta
     name="viewport"
     content="width=device-width, initial-scale=1"
-  /><title>First ping · rpt</title
+  /><title>rpt</title
   ><style>
     /*CSS*/
   </style>
   <body>
     <header>
       <strong><i>layers</i>rpt</strong><span class="sep">/</span
-      ><span>First ping</span>
+      ><span id="title"></span>
       <div class="grow"></div>
       <button id="reset" title="Reset lab"><i>rotate-ccw</i></button
-      ><button id="terminal"><i>terminal</i>Console</button
-      ><button id="guide" title="Toggle guide"><i>panel-right</i></button>
+      ><button id="terminal" title="Console"><i>terminal</i></button
+      ><button id="guide" title="Hint"><i>circle-help</i></button>
     </header>
     <main>
       <section>
@@ -24,7 +24,7 @@
             <div id="devices"></div>
           </div>
         </div>
-        <div class="live"><b></b>Realtime</div>
+        <button id="action" class="live"></button>
         <div id="status" hidden></div>
         <nav>
           <button data-tool="select" title="Select and move">
@@ -42,7 +42,7 @@
           ><button id="fit" title="Reset view"><i>scan</i></button>
         </footer>
       </section>
-      <aside id="side"></aside>
+      <aside hidden id="side"></aside>
     </main>
     <dialog id="shell">
       <div class="row">

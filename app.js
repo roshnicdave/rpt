@@ -26,7 +26,9 @@ function persist() {
     localStorage.setItem("rpt.v1", JSON.stringify({ s, passed }));
   } catch {}
 }
-const target = "192.168.1.20/24";
+import { lesson, objective } from "./lesson.js";
+$("title").textContent = lesson.title;
+let hint = false;
 function note(msg = "") {
   statusBox.textContent = msg;
   statusBox.hidden = !msg;
@@ -35,7 +37,7 @@ function draw() {
   $("devices").innerHTML = Object.entries(s.devices)
     .map(
       ([id, v]) =>
-        `<button class="node ${selected === id ? "selected" : ""}" data-id="${id}" style="left:${v.x}%;top:${v.y}%">${art(v.kind === "pc")}<label>${id}<small class="${!v.ip && v.kind === "pc" ? "orange" : ""}">${v.kind === "pc" ? v.ip?.split("/")[0] || "Set IP address" : "L2 switch"}</small></label></button>`,
+        `<button class="node ${selected === id ? "selected" : ""}" data-id="${id}" style="left:${v.x}%;top:${v.y}%">${art(v.kind === "pc")}<label>${id}<small class="${!v.ip && v.kind === "pc" ? "orange" : ""}">${v.kind === "pc" ? v.ip?.split("/")[0] || "—" : ""}</small></label></button>`,
     )
     .join("");
   document.querySelectorAll(".node").forEach((el) => {
@@ -95,28 +97,42 @@ function choose(id) {
     return;
   }
   selected = id;
-  side.hidden = false;
+  hint = false;
   render();
 }
 function panel() {
   const v = s.devices[selected];
-  side.innerHTML = `<div class="row">${icon(v ? "network" : "book-open")}${v ? "Device" : "Lab guide"}<div class="grow"></div><button id="dismiss" title="Close">${icon("x")}</button></div>`;
+  const task = objective(s, passed);
+  $("action").innerHTML = task.label + icon("arrow-right");
+  $("action").onclick = () => {
+    if (task.device) choose(task.device);
+    else if (task.command) execute(task.command);
+    else if (task.action === "reset") $("reset").click();
+    else tool(task.action);
+  };
+  side.hidden = !v && !hint;
+  if (side.hidden) return;
+  side.innerHTML = `<div class="row">${v ? selected : "Hint"}<div class="grow"></div><button id="dismiss" title="Close">${icon("x")}</button></div>`;
   const body = document.createElement("div");
   side.append(body);
   $("dismiss").onclick = () => {
-    if (v) choose(null);
-    else side.hidden = true;
+    choose(null);
   };
   if (v) {
     const pc = v.kind === "pc";
-    body.innerHTML = `<div class="kicker">${pc ? "END HOST" : "LAYER 2 SWITCH"}</div><h1>${selected}</h1>
- <p>${pc ? mac(selected) + " · " + (s.links[selected] || "Disconnected") : "Learned MAC addresses and connected hosts"}</p>
+    const suggestion = lesson.suggestions[selected] || "";
+    const peer = Object.keys(s.devices).find(
+      (id) =>
+        id !== selected &&
+        s.links[id] === s.links[selected] &&
+        s.devices[id].ip,
+    );
+    body.innerHTML = `<p>${pc ? mac(selected) + " · " + (s.links[selected] || "Disconnected") : "MAC table"}</p>
  ${
    pc
-     ? `<label>IPv4 address / prefix<input id="address" placeholder="192.168.1.20/24" value="${v.ip || ""}"></label>
- <p>${selected === "PC2" ? "For this lab, enter <code>" + target + "</code>. The /24 prefix means the first three octets identify the network." : "Use a unique address in the same subnet as the other PC."}</p>
+     ? `<label>IPv4 address / prefix<input id="address" placeholder="${suggestion}" value="${v.ip || ""}"></label>
  <button class="primary" id="save">Apply address</button>
- <label>Ping destination<input id="dest" value="${selected === "PC1" ? "192.168.1.20" : "192.168.1.10"}"></label><button id="send">${icon("play")}Send ping</button><h4>ARP cache</h4>`
+ <label>Ping destination<input id="dest" value="${s.devices[peer]?.ip?.split("/")[0] || ""}"></label><button id="send">${icon("play")}Send ping</button><h4>ARP cache</h4>`
      : ""
  }
  <pre>${run(s, (pc ? "arp " : "mac ") + selected)}</pre>
@@ -138,48 +154,7 @@ function panel() {
     $("remove").onclick = () => execute("remove " + selected);
     return;
   }
-  const linked = s.links.PC1 === "SW1" && s.links.PC2 === "SW1";
-  const ready =
-    linked &&
-    s.devices.PC2.ip === target &&
-    s.devices.PC1.ip === "192.168.1.10/24";
-  const n = passed ? 3 : ready ? 2 : linked ? 1 : 0;
-  const steps = [
-    [
-      "Connect the devices",
-      linked
-        ? "Both PCs are wired to SW1."
-        : "Use the cable tool to connect both PCs to SW1.",
-    ],
-    [
-      "Assign IP addresses",
-      ready
-        ? "Both PCs share a /24 subnet."
-        : "Set PC2 to <code>" +
-          target +
-          "</code>. PC1 should use <code>192.168.1.10/24</code>.",
-    ],
-    [
-      "Ping PC2",
-      passed
-        ? "PC1 received an echo reply."
-        : "Send a ping from PC1 and watch the packets travel.",
-    ],
-  ];
-  body.innerHTML = `<div class="kicker">LAB 01 &nbsp; / &nbsp; FUNDAMENTALS</div><h1>First ping</h1><p>Get two computers talking to each other through a switch.</p>
- <div class="row"><small>${n} of 3 complete</small></div><div class="progress">${steps.map((_, i) => `<span class="${i < n ? "done" : ""}"></span>`).join("")}</div>
- ${steps.map(([title, hint], i) => `<div class="step"><span class="num ${i < n ? "done" : i === n ? "current" : ""}">${i < n ? icon("check") : i + 1}</span><div>${title}<p>${hint}</p></div></div>`).join("")}
- <button class="primary" id="action">${["Connect devices", "Configure PC2", "Send ping", "Ping again"][n]} ${icon("arrow-right")}</button>
- ${passed ? "<p>PC1 now remembers PC2’s MAC address. Ping again to see how the ARP cache saves a broadcast.</p>" : ""}`;
-  $("action").onclick = () => {
-    if (!s.devices.PC1 || !s.devices.PC2 || !s.devices.SW1) {
-      $("reset").click();
-      return;
-    }
-    if (!linked) tool("cable");
-    else if (!ready) choose(s.devices.PC2.ip === target ? "PC1" : "PC2");
-    else execute("ping PC1 192.168.1.20");
-  };
+  body.textContent = task.hint;
 }
 function render() {
   draw();
@@ -223,12 +198,8 @@ function execute(line) {
       note();
       if (cmd === "ping") {
         const success =
-          a === "PC1" &&
-          b === "192.168.1.20" &&
-          result.startsWith("Reply") &&
-          s.devices.PC2?.ip === target &&
-          s.devices.PC1.ip === "192.168.1.10/24" &&
-          s.links.PC2 === "SW1";
+          objective(s, false).command === [cmd, a, b].join(" ") &&
+          result.startsWith("Reply");
         replay(result, epoch, success);
       } else if (cmd !== "move") passed = false;
       if (cmd === "reset") {
@@ -270,7 +241,7 @@ $("reset").onclick = () => {
     execute("reset");
 };
 $("guide").onclick = () => {
-  side.hidden = !selected && !side.hidden;
+  hint = !hint;
   selected = null;
   render();
 };

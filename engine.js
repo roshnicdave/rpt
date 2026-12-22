@@ -1,10 +1,7 @@
-export const initial = () => ({
-  devices: {
-    SW1: { kind: "switch", x: 50, y: 28 },
-    PC1: { kind: "pc", x: 23, y: 67, ip: "192.168.1.10/24" },
-    PC2: { kind: "pc", x: 77, y: 67 },
-  },
-  links: { PC1: "SW1", PC2: "SW1" },
+import { lesson } from "./lesson.js";
+export const initial = (lab = lesson) => ({
+  devices: structuredClone(lab.devices),
+  links: { ...lab.links },
   arp: {},
   tables: {},
   trace: [],

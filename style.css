@@ -231,70 +231,6 @@ p {
   line-height: 1.55;
   margin: 6px 0 18px;
 }
-.kicker {
-  margin-top: 30px;
-  font:
-    600 11px ui-monospace,
-    monospace;
-  letter-spacing: 1.3px;
-  color: var(--accent);
-}
-.progress {
-  display: flex;
-  gap: 5px;
-  margin: 12px 0 24px;
-}
-.progress span {
-  flex: 1;
-  height: 4px;
-  border-radius: 5px;
-  background: var(--line);
-}
-.progress .done {
-  background: var(--accent);
-}
-.step {
-  display: flex;
-  align-items: start;
-  text-align: left;
-  width: 100%;
-  padding: 16px 0;
-  justify-content: start;
-  gap: 12px;
-  border-top: 1px solid var(--line);
-  border-radius: 0;
-}
-.num {
-  flex: none;
-  border-radius: 50%;
-  border: 1px solid #674959;
-  width: 23px;
-  height: 23px;
-  display: grid;
-  place-items: center;
-  font-size: 12px;
-  color: var(--muted);
-}
-.num svg {
-  width: 14px;
-}
-.done {
-  background: #99d59b20;
-  color: var(--green);
-  border: none;
-}
-.current {
-  background: var(--accent);
-  color: #21131d;
-  border: none;
-}
-.step p {
-  margin: 6px 0 0;
-  font-size: 13px;
-}
-.step div {
-  line-height: 23px;
-}
 .primary {
   background: var(--accent);
   color: #291522;
@@ -391,4 +327,32 @@ form input {
   .kicker {
     margin-top: 12px;
   }
+}
+
+.live {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--accent);
+  font-size: 14px;
+  left: 12px;
+}
+.live svg {
+  width: 15px;
+}
+.live:hover {
+  background: #ffffff08;
+}
+aside .row {
+  margin-bottom: 20px;
+}
+aside {
+  line-height: 1.55;
+}
+header button {
+  color: var(--muted);
+}
+#terminal {
+  background: none;
+  border: none;
 }
