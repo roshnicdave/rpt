@@ -1,11 +1,22 @@
 import { lesson } from "./lesson.js";
-export const initial = (lab = lesson) => ({
-  devices: JSON.parse(JSON.stringify(lab.devices)),
-  links: { ...lab.links },
-  arp: {},
-  tables: {},
-  trace: [],
-});
+import {
+  connect,
+  detach,
+  upgrade,
+  cableAt,
+  portName,
+  initSwitch,
+  transmit,
+  up,
+} from "./ports.js";
+export const initial = (lab = lesson) =>
+  upgrade({
+    devices: JSON.parse(JSON.stringify(lab.devices)),
+    links: { ...lab.links },
+    arp: {},
+    tables: {},
+    trace: [],
+  });
 export const mac = (id) =>
   "02:00:00:00:" +
   Number(id.slice(2)).toString(16).padStart(4, "0").match(/../g).join(":");
@@ -37,7 +48,7 @@ function subnet(cidr) {
   };
 }
 export const help =
-  "show | add pc | add switch | connect PC2 SW1 | disconnect PC2 | ip PC2 192.168.1.20/24 | ping PC1 192.168.1.20 | arp PC1 | mac SW1 | remove PC2 | reset";
+  "show | add pc | add switch | connect PC2 SW1 Fa0/2 straight | connect SW1 SW2 Gi0/1 Gi0/1 cross | disconnect PC2 | disconnect SW1 Fa0/2 | ios SW1 show interfaces status | ip PC2 192.168.1.20/24 | ping PC1 192.168.1.20 | arp PC1 | mac SW1 | remove PC2 | reset";
 export function run(s, line) {
   let [cmd, a, b, c, ...rest] = line.trim().split(/\s+/);
   const d = s.devices,
@@ -52,6 +63,27 @@ export function run(s, line) {
     s.arp = {};
     s.trace = [];
   };
+  if (cmd === "connect") {
+    need(a);
+    need(b);
+    if (d[a].ports && d[b].ports) {
+      if (rest.length > 2) throw Error(help);
+      connect(s, a, b, c, rest[0], rest[1]);
+    } else {
+      if (rest.length > 1) throw Error(help);
+      if (d[a].ports) connect(s, a, b, c, "Fa0", rest[0]);
+      else connect(s, a, b, "Fa0", c, rest[0]);
+    }
+    s.trace = [];
+    return "Connected";
+  }
+  if (cmd === "disconnect") {
+    const v = need(a);
+    if (c || (!v.ports && b)) throw Error(help);
+    detach(s, cableAt(s, a, v.ports ? portName(b) : "Fa0"));
+    s.trace = [];
+    return "Disconnected";
+  }
   if (
     rest.length ||
     {
@@ -93,6 +125,7 @@ export function run(s, line) {
             )
           ) {
             d[p + i] = { kind: a, x, y };
+            if (a === "switch") initSwitch(d[p + i]);
             clear();
             return p + i;
           }
@@ -106,19 +139,10 @@ export function run(s, line) {
       return a;
     case "remove":
       need(a);
+      for (const c of [...s.cables]) if (c.a === a || c.b === a) detach(s, c);
       delete d[a];
       delete l[a];
       for (const k in l) if (l[k] === a) delete l[k];
-      break;
-    case "connect":
-      need(a, "pc");
-      need(b, "switch");
-      if (l[a]) throw Error("Disconnect the existing cable first.");
-      l[a] = b;
-      break;
-    case "disconnect":
-      need(a, "pc");
-      delete l[a];
       break;
     case "ip": {
       const pc = need(a, "pc"),
@@ -147,32 +171,24 @@ export function run(s, line) {
         dst = Object.keys(d).find((id) => d[id].ip?.split("/")[0] === b);
       s.trace = [];
       if (dst === a) return "Local reply.";
-      if (!sw) return "Link down.";
+      if (!sw || !up(s, cableAt(s, a, "Fa0"))) return "Link down.";
       if (!from.contains(b))
         return "No route. Destination is outside the local subnet.";
-      const table = (s.tables[sw] ??= {});
-      function frame(u, v, label) {
-        const targets =
-          v && table[mac(v)]
-            ? [v]
-            : Object.keys(l).filter((k) => l[k] === sw && k !== u);
-        table[mac(u)] = u;
-        s.trace.push(
-          { label, from: u, to: [sw] },
-          { label, from: sw, to: targets },
-        );
-      }
+      const frame = (u, v, label) => transmit(s, u, mac(u), v && mac(v), label);
       if (!s.arp[a]?.[b]) {
-        frame(a, null, "ARP · Who has " + b + "?");
-        if (!dst || l[dst] !== sw) return "Timed out. No ARP reply.";
+        const received = frame(a, null, "ARP · Who has " + b + "?");
+        if (!dst || !received.has(dst)) return "Timed out. No ARP reply.";
         (s.arp[dst] ??= {})[from.ip] = mac(a);
-        frame(dst, a, "ARP · " + b + " is " + mac(dst));
+        if (!frame(dst, a, "ARP · " + b + " is " + mac(dst)).has(a))
+          return "Timed out. No ARP reply.";
         (s.arp[a] ??= {})[b] = mac(dst);
       }
-      frame(a, dst, "ICMP · Echo request");
+      if (!dst || !frame(a, dst, "ICMP · Echo request").has(dst))
+        return "Timed out. No echo reply.";
       if (!subnet(d[dst].ip).contains(from.ip))
         return "Timed out. No return route.";
-      frame(dst, a, "ICMP · Echo reply");
+      if (!frame(dst, a, "ICMP · Echo reply").has(a))
+        return "Timed out. No echo reply.";
       return "Reply from " + b;
     }
   }

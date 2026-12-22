@@ -1,3 +1,4 @@
+import { reachable } from "./ports.js";
 export const lesson = {
   title: "First ping",
   devices: {
@@ -21,11 +22,11 @@ export function objective(s, passed, lab = lesson) {
       };
   }
   const sw = s.links[source];
-  if (!sw || sw !== s.links[destination])
+  if (!sw || !reachable(s, source, destination, true))
     return {
       label: "Connect hosts",
       action: "cable",
-      hint: `Connect ${source} and ${destination} to the same switch. Disconnect any incorrect cables first.`,
+      hint: `Connect ${source} and ${destination} to linked switches or the same switch. Disconnect any incorrect cables first.`,
     };
   for (const id of [source, destination]) {
     if (!s.devices[id].ip)
