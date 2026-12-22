@@ -13,6 +13,7 @@
   "type": "module",
   "devDependencies": {
     "esbuild": "^0.28.2",
-    "lucide-static": "^1.94.0"
+    "lucide-static": "^1.94.0",
+    "playwright": "^1.66.1"
   }
 }
