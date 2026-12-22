@@ -3,6 +3,10 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <string>
+#include <chrono>
+#include <cstdlib>
+#include <stdexcept>
 #include <quickjs.h>
 #include <raylib.h>
 #include <sys/stat.h>
