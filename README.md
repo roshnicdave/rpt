@@ -34,8 +34,61 @@ Use `rpt --stdio` for automation. Send one command per line. Each output line is
 
 State lives in .rpt under the user home directory on macOS and Linux, or under LOCALAPPDATA on Windows. Set RPT_HOME to a separate directory for an isolated lab. The reset command clears the current session.
 
+## Try a port outage
+
+1. On a fresh lab, give PC2 the address `192.168.1.20/24`. Ping it from PC1.
+2. Select SW1 and press **I**. Check which port connects to PC2. The default is Fa0/2.
+3. Enter these commands one at a time.
+
+```text
+enable
+show interfaces status
+show mac address-table dynamic
+configure terminal
+interface FastEthernet0/2
+description Workstation
+shutdown
+do show ip interface brief
+```
+
+4. Press Escape twice and ping again. The disabled port blocks delivery. Reopen SW1's IOS console in the same window and enter `no shutdown`, then `end`. Repeat the ping.
+5. To practice rewiring, select Fa0/2 in the switch inspector, press **D**, then **C**. Choose SW1 and PC2, pick an available port and confirm. Check the learned port after another ping.
+
+## Keyboard
+
+| Context | Keys |
+| --- | --- |
+| Canvas | Tab cycles devices. Enter opens the focused device or runs the next task. Escape backs out. |
+| Topology | P adds a PC, S adds a switch, C starts a cable. Plus and minus zoom. |
+| Switch | Up and Down choose a row. D disconnects a cable. Enter starts a cable on a free port. I opens IOS. |
+| Copper cable | Arrows select a free port. Tab changes ends between switches. X changes cable type. Enter connects. |
+| IOS | Tab completes unique words. Up and Down recall commands. Left and Right move the cursor. ? lists commands. Ctrl+Z exits configuration. |
+| Playback | Space pauses or resumes. Left and Right step through the trace. |
+| Simulator commands | Slash opens the lab console. |
+
+## Automation
+
+Each `--stdio` process has its own IOS command mode per switch. Use one process for a sequence. IOS responses include `result.prompt` and `result.output`. Physical connections and configuration are shared with the desktop.
+
+```text
+disconnect PC2
+connect PC2 SW1 Fa0/5 straight
+add switch
+connect SW1 SW2 Gi0/1 Gi0/1 cross
+ios SW1 enable
+ios SW1 configure terminal
+ios SW1 interface fa0/5
+ios SW1 shutdown
+ios SW1 do show interfaces status
+ios SW1 no shutdown
+ios SW1 end
+ios SW1 copy running-config startup-config
+```
+
 ## Scope
 
-The first lab simulates IPv4 hosts on layer 2 switches, MAC learning, ARP and ICMP. Configuration changes clear learned tables. Replay timing is illustrative. The console uses simulator commands and does not emulate Cisco IOS.
+The first lab simulates IPv4 hosts on layer 2 switches, MAC learning, ARP and ICMP. The copper port layout follows the [Catalyst 2960-8TC-L](https://www.cisco.com/c/dam/en_us/solutions/small-business/products/routers-switches/catalyst-2960-series-switches/C78-481303-02-2960-LAN-DS-0402.pdf). Each PC has one fixed MDI FastEthernet NIC. Switch ports default to [auto-MDIX](https://www.cisco.com/c/en/us/td/docs/switches/lan/catalyst2960/software/release/15-0_1_se/configuration/guide/scg2960/swint.pdf). Try `no mdix auto` to test cable polarity.
+
+The IOS-style console implements a subset of EXEC, global configuration and interface modes, including hostname, descriptions, administrative state, auto-MDIX and running/startup configuration snapshots. It uses simplified output and errors. The lab persists running state across launches. Device reload, SFP, VLAN configuration, STP, routing and timer-based aging are outside this version. All ports share VLAN 1. Links forward immediately and loops are rejected. Replay timing is illustrative.
 
 The executable embeds [QuickJS-NG](https://github.com/quickjs-ng/quickjs) to run the shared simulation and uses [raylib](https://github.com/raysan5/raylib) for native graphics.

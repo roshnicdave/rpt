@@ -9,7 +9,7 @@ FetchContent_MakeAvailable(raylib quickjs)
 add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/bundle.h
  COMMAND node embed.js ${CMAKE_CURRENT_BINARY_DIR}/bundle.h
  WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
- DEPENDS assets/rpt.png embed.js desktop.js replay.js art.js engine.js lesson.js VERBATIM)
+ DEPENDS ios.js panels.js ports.js assets/rpt.png embed.js desktop.js replay.js art.js engine.js lesson.js VERBATIM)
 add_executable(rpt MACOSX_BUNDLE native.cpp ${CMAKE_CURRENT_BINARY_DIR}/bundle.h)
 target_compile_features(rpt PRIVATE cxx_std_17)
 target_include_directories(rpt PRIVATE ${CMAKE_CURRENT_BINARY_DIR})

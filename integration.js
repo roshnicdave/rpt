@@ -25,6 +25,16 @@ try {
     execFileSync(exe, ["ping", "PC1", "192.168.1.37"], { env }),
   );
   assert.equal(cached.state.trace.length, 4);
+  assert.equal((await run("ios SW1 en")).result.prompt, "Switch#");
+  await run("ios SW1 conf t");
+  await run("ios SW1 int fa0/2");
+  await run("ios SW1 shutdown");
+  const down = JSON.parse(
+    execFileSync(exe, ["ping", "PC1", "192.168.1.37"], { env }),
+  );
+  assert.match(down.result, /Timed out/);
+  await run("ios SW1 no shutdown");
+  assert.match((await run("ping PC1 192.168.1.37")).result, /Reply/);
 } finally {
   proc.stdin.end();
   await once(proc, "exit");

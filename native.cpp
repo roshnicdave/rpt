@@ -1,14 +1,14 @@
 #include <bundle.h>
+#include <chrono>
+#include <cstdlib>
 #include <fcntl.h>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
-#include <string>
-#include <chrono>
-#include <cstdlib>
-#include <stdexcept>
 #include <quickjs.h>
 #include <raylib.h>
+#include <stdexcept>
+#include <string>
 #include <sys/stat.h>
 #include <thread>
 #ifdef _WIN32
@@ -47,7 +47,7 @@ struct Lock {
   }
 };
 JSContext *ctx;
-Font font;
+Font font, mono;
 JSValue paint(JSContext *c, JSValueConst, int argc, JSValueConst *a) {
   double v[6] = {};
   for (int i = 0; i < 6; i++)
@@ -55,17 +55,21 @@ JSValue paint(JSContext *c, JSValueConst, int argc, JSValueConst *a) {
   Color col = GetColor(((unsigned)v[5] << 8) | 255);
   float x = v[1], y = v[2], w = v[3], h = v[4];
   switch ((int)v[0]) {
+  case 6:
+    DrawRectangleRec({x, y, w, h}, Fade(col, .78f));
+    break;
   case 0:
     DrawRectangleRec({x, y, w, h}, col);
     break;
   case 1:
     DrawLineEx({x, y}, {w, h}, 1.6f, col);
     break;
+  case 5:
   case 2: {
     auto str = JS_ToCString(c, a[6]);
     if (h)
       x -= MeasureTextEx(font, str, w, 0.5).x / 2;
-    DrawTextEx(font, str, {x, y}, w, 0.5, col);
+    DrawTextEx(v[0] == 5 ? mono : font, str, {x, y}, w, 0.5, col);
     JS_FreeCString(c, str);
     break;
   }
@@ -73,7 +77,7 @@ JSValue paint(JSContext *c, JSValueConst, int argc, JSValueConst *a) {
     DrawCircleV({x, y}, w, col);
     break;
   case 4:
-    DrawRectangleRounded({x, y, w, h}, .35, 8, col);
+    DrawRectangleRounded({x, y, w, h}, h > 100 ? .065f : .35f, 8, col);
     break;
   }
   return JS_UNDEFINED;
@@ -175,6 +179,16 @@ int main(int argc, char **argv) try {
         SetTextureFilter(font.texture, TEXTURE_FILTER_BILINEAR);
         break;
       }
+    SetExitKey(KEY_NULL);
+    mono = font;
+    for (auto p :
+         {"/System/Library/Fonts/Monaco.ttf", "C:/Windows/Fonts/consola.ttf",
+          "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"})
+      if (FileExists(p)) {
+        mono = LoadFontEx(p, 48, nullptr, 0);
+        SetTextureFilter(mono.texture, TEXTURE_FILTER_BILINEAR);
+        break;
+      }
     double poll = 0;
     int frame = 0;
     string pending;
@@ -192,6 +206,37 @@ int main(int argc, char **argv) try {
         keys += "\b";
       if (IsKeyPressed(KEY_ENTER))
         keys += "\n";
+      if (IsKeyPressed(KEY_ESCAPE))
+        keys += '\x1b';
+      if (IsKeyPressed(KEY_TAB))
+        keys += '\t';
+      if (IsKeyPressed(KEY_UP))
+        keys += '\x01';
+      if (IsKeyPressed(KEY_DOWN))
+        keys += '\x02';
+      if (IsKeyPressed(KEY_LEFT))
+        keys += '\x05';
+      if (IsKeyPressed(KEY_RIGHT))
+        keys += '\x06';
+      auto wheel = GetMouseWheelMove();
+      if (wheel > 0 || IsKeyPressed(KEY_PAGE_UP))
+        keys += '\x03';
+      if (wheel < 0 || IsKeyPressed(KEY_PAGE_DOWN))
+        keys += '\x04';
+      if (IsKeyDown(KEY_LEFT_CONTROL) && IsKeyPressed(KEY_Z))
+        keys = "\x1a";
+      if ((IsKeyDown(KEY_LEFT_SUPER) || IsKeyDown(KEY_LEFT_CONTROL)) &&
+          IsKeyPressed(KEY_V)) {
+        const char *clip = GetClipboardText();
+        keys.clear();
+        if (clip)
+          for (int i = 0; i < 128 && clip[i] && clip[i] != '\n'; i++)
+            if (clip[i] >= 32 && clip[i] < 127)
+              keys += clip[i];
+      }
+      if ((IsKeyDown(KEY_LEFT_SUPER) || IsKeyDown(KEY_LEFT_CONTROL)) &&
+          IsKeyPressed(KEY_A))
+        keys = "\x07";
       string input =
           TextFormat("%d %d %d %d %d %d %.4f ", GetScreenWidth(),
                      GetScreenHeight(), GetMouseX(), GetMouseY(),

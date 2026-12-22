@@ -1,4 +1,19 @@
-import { initial, run, mac } from "./engine.js";
+import { Console } from "./ios.js";
+import { upgrade, cableAt, peer, up, ports } from "./ports.js";
+import { inspector, terminal, newCable, patchPanel } from "./panels.js";
+let chosenPort = 0,
+  pinned = "",
+  replaceInput = false;
+const sessions = new Map(),
+  entry = { value: "" };
+let patch,
+  focus = "",
+  iosId = "";
+function getTerm(id) {
+  if (!sessions.has(id)) sessions.set(id, new Console());
+  return sessions.get(id);
+}
+import { initial, run, mac, help } from "./engine.js";
 import { objective, lesson } from "./lesson.js";
 import { art } from "./art.js";
 import { Replay } from "./replay.js";
@@ -21,7 +36,10 @@ function notify(text) {
 }
 globalThis.loadSession = (data) => {
   const saved = data ? JSON.parse(data) : { state: initial() };
-  s = saved.state;
+  s = upgrade(saved.state);
+  if (!s.devices[iosId]) iosId = "";
+  if (!s.devices[link]) link = "";
+  if (patch && (!s.devices[patch.a] || !s.devices[patch.b])) patch = null;
   passed = saved.passed;
   if (!s.devices[selected]) selected = "";
   if (drag && !s.devices[drag.id]) drag = null;
@@ -33,7 +51,26 @@ let lastPing;
 globalThis.snapshot = () => JSON.stringify({ state: s, passed, lastPing });
 globalThis.command = (line) => {
   try {
+    const ios = line.match(/^ios\s+(\S+)(?:\s+(.*))?$/i);
+    if (ios) {
+      const [, id, cmd] = ios;
+      if (!s.devices[id]?.ports) throw Error("Choose a switch.");
+      const term = getTerm(id);
+      const trace = s.trace;
+      const result = cmd
+        ? term.run(s, id, cmd)
+        : { prompt: term.prompt(s.devices[id]), output: "" };
+      if (s.trace !== trace) {
+        passed = false;
+        lastPing = 0;
+      }
+      if (mode === "console") notify(result.output || result.prompt);
+      return JSON.stringify({ result, state: s });
+    }
     const result = run(s, line);
+    if (line === "reset") sessions.clear();
+    if (line.startsWith("remove ")) sessions.delete(line.split(" ")[1]);
+
     const [cmd] = line.split(/\s+/);
     if (cmd === "ip" && mode !== "console") selected = "";
     if (cmd === "ping") {
@@ -51,7 +88,8 @@ globalThis.command = (line) => {
     }
     if (!s.devices[selected]) selected = "";
     if (drag && !s.devices[drag.id]) drag = null;
-    if (mode === "console") notify(result);
+    if (mode === "console")
+      notify(result === help ? help.split(" | ").join("\n") : result);
     return JSON.stringify({ result, state: s });
   } catch (e) {
     notify(e.message);
@@ -68,9 +106,83 @@ const text = (t, x, y, c = ink, size = 16, center = false) =>
   paint(2, x, y, size, +center, c, String(t));
 globalThis.frame = (raw) => {
   const fields = raw.split(" "),
-    [W, H, x, y, click, down, t] = fields.splice(0, 7).map(Number);
+    [W, H, x, y, pressed, down, t] = fields.splice(0, 7).map(Number);
   now = t;
   let out = "";
+  let keys = fields.join(" ");
+  const modal = !!(patch || iosId);
+  let click = modal ? false : pressed;
+  if (pressed || !s.devices[focus]) focus = "";
+  if (keys.includes("\x1b")) {
+    if (modal) {
+      patch = null;
+      iosId = "";
+    } else if (mode) {
+      mode = "";
+      link = "";
+      input = s.devices[selected]?.ip || "";
+    } else {
+      selected = "";
+      input = "";
+      focus = "";
+    }
+    keys = "";
+    return "";
+  }
+  let pick = "",
+    activate = false,
+    portAction = false;
+  function openIos(id) {
+    iosId = id;
+    entry.value = "";
+    entry.pos = 0;
+    entry.replace = false;
+    mode = "";
+    drag = null;
+    focus = "";
+  }
+  if (!modal && mode !== "console" && s.devices[selected]?.kind !== "pc") {
+    const ids = Object.keys(s.devices);
+    for (const k of keys) {
+      if (k === "\t") {
+        focus = ids[(ids.indexOf(focus) + 1) % ids.length];
+      }
+      if (k === "\n") {
+        if (focus) pick = focus;
+        else if (selected) portAction = true;
+        else if (!mode) activate = true;
+      }
+      if (selected && (k === "\x01" || k === "\x02"))
+        chosenPort = (chosenPort + (k === "\x01" ? 8 : 1)) % 9;
+      if (
+        k.toLowerCase() === "d" &&
+        selected &&
+        cableAt(s, selected, ports[chosenPort])
+      )
+        out = "disconnect " + selected + " " + ports[chosenPort];
+      if (k.toLowerCase() === "p" && !selected) out = "add pc";
+      if (k.toLowerCase() === "s" && !selected) out = "add switch";
+      if (k === "/" && !selected) {
+        mode = "console";
+        input = "";
+      }
+      if (k === "+" || k === "-")
+        zoom = Math.max(0.7, Math.min(1.2, zoom + (k === "+" ? 0.1 : -0.1)));
+      if (k.toLowerCase() === "c") {
+        mode = mode === "cable" ? "" : "cable";
+        link = "";
+        pinned = "";
+        selected = "";
+      }
+      if (k.toLowerCase() === "i" && s.devices[focus || selected]?.ports)
+        openIos(focus || selected);
+      if (k === " " && s.trace.length) replay.toggle(t, s.trace.length);
+      if ((k === "\x05" || k === "\x06") && s.trace.length)
+        replay.step(t, s.trace.length, k === "\x05" ? -1 : 1);
+    }
+    keys = "";
+  }
+
   const w = W - (selected ? 260 : 0);
   const hit = (a, b, c, d) => x >= a && x < a + c && y >= b && y < b + d;
   function button(label, a, b, width, color = ink) {
@@ -80,6 +192,8 @@ globalThis.frame = (raw) => {
     return hover && click;
   }
   function select(id) {
+    chosenPort = 0;
+    replaceInput = false;
     selected = id;
     mode = "";
     input = s.devices[id]?.ip || "";
@@ -94,8 +208,35 @@ globalThis.frame = (raw) => {
   };
   for (let i = 12; i < w; i += 22)
     for (let j = 68; j < H; j += 22) box(i, j, 1.5, 1.5, edge);
-  for (const [a, b] of Object.entries(s.links))
-    paint(1, ...pos(a), ...pos(b), 0x926357);
+  for (const c of s.cables) {
+    const a = pos(c.a),
+      b = pos(c.b),
+      active = up(s, c);
+    paint(1, ...a, ...b, active ? 0x926357 : 0xff7568);
+    const mx = (a[0] + b[0]) / 2,
+      my = (a[1] + b[1]) / 2;
+    if (
+      !modal &&
+      (hit(mx - 55, my - 22, 110, 44) ||
+        mode === "cable" ||
+        focus === c.a ||
+        focus === c.b)
+    ) {
+      paint(4, mx - 96, my - 14, 192, 28, base);
+      text(
+        c.ap +
+          "   " +
+          (c.type === "cross" ? "Cross" : "Straight") +
+          "   " +
+          c.bp,
+        mx,
+        my - 8,
+        active ? ink : 0xff7568,
+        14,
+        true,
+      );
+    }
+  }
   const progress = replay.position(t),
     step = s.trace[Math.floor(progress)];
   if (step) {
@@ -107,24 +248,30 @@ globalThis.frame = (raw) => {
     }
   }
   const z = Math.min(w / 560, H / 380, 2) * zoom;
-  let picked = "";
+  let picked = pick;
   for (const [id, v] of Object.entries(s.devices)) {
     const [a, b] = pos(id);
     const hot = hit(a - 32 * z, b - 24 * z, 64 * z, 48 * z + 38);
     if (hot && click && y > 104 && y < H - 84) picked = id;
+    if (id === focus || id === link)
+      paint(4, a - z * 36, b - z * 26, z * 72, z * 52, 0x563443);
     for (const [dx, dy, dw, dh, c] of icons[v.kind])
       box(
         Math.round(a + (dx - 32) * z),
         Math.round(b + (dy - 24) * z),
         Math.ceil(dw * z),
         Math.ceil(dh * z),
-        parseInt(c, 16),
+        v.ports && dy === 24
+          ? up(s, cableAt(s, id, ports[(dx - 7) / 6]))
+            ? 0x99d59b
+            : 0x654453
+          : parseInt(c, 16),
       );
     text(
       id,
       a,
       b + 24 * z + 4,
-      hot || selected === id ? orange : ink,
+      hot || selected === id || focus === id ? orange : ink,
       16,
       true,
     );
@@ -132,16 +279,31 @@ globalThis.frame = (raw) => {
   }
   if (picked) {
     if (mode === "cable") {
-      if (!link) link = picked;
-      else {
-        out =
-          "connect " +
-          (s.devices[link].kind === "pc"
-            ? link + " " + picked
-            : picked + " " + link);
+      if (!link) {
+        link = picked;
+        pinned = "";
+      } else {
+        if (picked === link) {
+          link = "";
+          return "";
+        }
+        if (!s.devices[link]?.ports && !s.devices[picked].ports) {
+          notify("Choose a switch");
+          mode = "";
+          link = "";
+          return "";
+        }
+        patch = newCable(s, link, picked);
+        if (pinned) patch.ap = pinned;
+        pinned = "";
+        focus = "";
         link = "";
         mode = "";
       }
+    } else if (pick) {
+      select(pick);
+      focus = "";
+      return "";
     } else drag = { id: picked, x, y };
   }
   if (drag) {
@@ -154,16 +316,36 @@ globalThis.frame = (raw) => {
   }
   box(0, 0, W, 54, base);
   text("rpt", 22, 15, orange, 21);
+  const helpers = {
+    W,
+    H,
+    w,
+    text,
+    box,
+    button,
+    close: () => {
+      patch = null;
+      iosId = "";
+    },
+  };
+  if (iosId || patch) {
+    click = modal ? pressed : false;
+    paint(6, 0, 0, W, H, 0x170e16);
+    return iosId
+      ? terminal(s, iosId, getTerm(iosId), entry, keys, helpers)
+      : patchPanel(s, patch, helpers, keys);
+  }
   text("/    " + lesson.title, 69, 18, muted);
   if (button("Reset", W - 224, 10, 70, muted)) mode = "reset";
-  if (button(">_", W - 135, 10, 52)) {
+  if (button(">_   /", W - 135, 10, 52)) {
     select("");
     mode = "console";
     input = "";
   }
   if (button("?", W - 64, 10, 44)) mode = mode === "hint" ? "" : "hint";
   const task = objective(s, passed);
-  if (button(task.label + "  >", 12, 66, 144, orange)) {
+  if (!selected && !mode && !focus) text("Enter", 160, 76, muted, 13);
+  if (button(task.label + "  >", 12, 66, 144, orange) || activate) {
     if (task.device) select(task.device);
     else if (task.command) out = task.command;
     else {
@@ -190,21 +372,41 @@ globalThis.frame = (raw) => {
     select("");
     zoom = 1;
   }
-  if (mode === "hint") text(task.hint, w / 2, 112, muted, 14, true);
+  if (mode === "hint") {
+    const parts = task.hint.match(/.{1,60}(?:\s|$)/g) || [task.hint];
+    parts.forEach((part, i) =>
+      text(part, w / 2, 112 + 17 * i, muted, 14, true),
+    );
+  }
   const controls = ["+ PC", "+ Switch", "Cable", "-", "+"];
-  paint(4, w / 2 - 179, H - 66, 358, 48, base);
+  if (!selected && mode !== "console" && W > 890)
+    text(
+      focus
+        ? "Enter  Open" + (s.devices[focus]?.ports ? "    I  IOS" : "")
+        : "Tab  Devices",
+      22,
+      H - 48,
+      muted,
+      14,
+    );
+  if (s.trace.length && mode !== "console" && !selected && W > 940)
+    text("Space  Play / pause", W - 169, H - 48, muted, 14);
+
+  paint(4, w / 2 - 210, H - 66, 420, 48, base);
   controls.forEach((v, i) => {
-    if (
-      button(
-        v,
-        w / 2 - 175 + i * 70,
-        H - 59,
-        70,
-        mode === "cable" && i === 2 ? orange : ink,
-      )
-    ) {
+    const x0 = w / 2 - 203 + [0, 90, 207, 316, 362][i],
+      width = [85, 112, 101, 44, 44][i];
+    const hitButton = button(i < 3 ? "" : v, x0, H - 59, width);
+    if (i < 3) {
+      text(v, x0 + 8, H - 51, mode === "cable" && i === 2 ? orange : ink, 16);
+      paint(4, x0 + width - 30, H - 53, 21, 21, edge);
+      text("PSC"[i], x0 + width - 19, H - 50, muted, 13, true);
+    }
+    if (hitButton) {
       if (i < 2) out = "add " + (i ? "switch" : "pc");
       else if (i === 2) {
+        selected = "";
+        pinned = "";
         link = "";
         mode = mode === "cable" ? "" : "cable";
       } else zoom = Math.max(0.7, Math.min(1.2, zoom + (i === 3 ? -0.1 : 0.1)));
@@ -212,17 +414,31 @@ globalThis.frame = (raw) => {
   });
   let enter = false;
   if (mode === "console" || selected)
-    for (const ch of fields.join(" ")) {
+    for (const ch of keys) {
+      if (ch === "\x07") {
+        replaceInput = true;
+        continue;
+      }
+      if (replaceInput && (ch === "\b" || ch >= " ")) {
+        input = "";
+        replaceInput = false;
+      }
       if (ch === "\b") input = input.slice(0, -1);
       else if (ch === "\n") enter = true;
-      else if (input.length < 64) input += ch;
+      else if (
+        ch >= " " &&
+        (mode === "console"
+          ? input.length < 64
+          : /^[0-9./]$/.test(ch) && input.length < 18)
+      )
+        input += ch;
     }
   if (selected) {
     const v = s.devices[selected],
       pc = v.kind === "pc";
     box(w, 54, 260, H - 54, base);
     text(selected, w + 20, 80, ink, 20);
-    if (button("x", W - 53, 70, 40)) {
+    if (button("Esc", W - 65, 70, 55, muted)) {
       select("");
       return "";
     }
@@ -234,21 +450,52 @@ globalThis.frame = (raw) => {
         input ? input + "|" : lesson.suggestions[selected] || "|",
         w + 24,
         195,
-        input ? ink : muted,
+        replaceInput ? orange : input ? ink : muted,
       );
-      if (button("Apply", w + 16, 230, 90, orange) || enter) {
-        out = "ip " + selected + " " + input;
+      if (button("Apply  Enter", w + 10, 230, 108, orange) || enter) {
+        out =
+          "ip " +
+          selected +
+          " " +
+          (input || lesson.suggestions[selected] || "");
       }
       if (s.links[selected] && button("Disconnect", w + 112, 230, 120, muted))
         out = "disconnect " + selected;
     }
-    text(pc ? "ARP cache" : "MAC table", w + 20, 284, muted);
-    Object.entries((pc ? s.arp : s.tables)[selected] || {})
-      .slice(0, 4)
-      .forEach(([a, b], i) =>
-        text(a + "   " + b, w + 20, 314 + 24 * i, ink, 12),
+    if (!pc) {
+      out =
+        inspector(s, selected, {
+          ...helpers,
+          index: chosenPort,
+          choose: (i) => (chosenPort = i),
+          portAction,
+          connect: (p) => {
+            link = selected;
+            pinned = p;
+            selected = "";
+            mode = "cable";
+          },
+          open: () => openIos(selected),
+        }) || out;
+    } else {
+      const cable = cableAt(s, selected, "Fa0");
+      text(
+        cable
+          ? "Fa0  >  " + peer(cable, selected).join("  ")
+          : "Fa0   disconnected",
+        w + 20,
+        282,
+        cable && !up(s, cable) ? 0xff7568 : muted,
+        14,
       );
-    if (button("Remove", w + 16, H - 60, 90, muted)) out = "remove " + selected;
+      text("ARP cache", w + 20, 314, muted);
+      Object.entries((pc ? s.arp : s.tables)[selected] || {})
+        .slice(0, 4)
+        .forEach(([a, b], i) =>
+          text(a + "   " + b, w + 20, 342 + 24 * i, ink, 12),
+        );
+    }
+    if (button("Remove", w + 14, H - 52, 80, muted)) out = "remove " + selected;
   }
   if (mode === "console") {
     box(0, H - 74, W, 74, base);
@@ -263,8 +510,8 @@ globalThis.frame = (raw) => {
     (mode !== "console" && step?.label.replace(" · ", "  -  ")) ||
     (mode === "cable"
       ? link
-        ? link + "  >  ..."
-        : "Select devices"
+        ? link + "  >  Select second device"
+        : "Select first device"
       : t < until
         ? msg
         : "");
