@@ -17,3 +17,8 @@ target_link_libraries(rpt PRIVATE raylib qjs)
 set_target_properties(rpt PROPERTIES MACOSX_BUNDLE_BUNDLE_NAME rpt MACOSX_BUNDLE_GUI_IDENTIFIER com.roshnicdave.rpt)
 enable_testing()
 add_test(NAME shared_session COMMAND node ${CMAKE_CURRENT_SOURCE_DIR}/integration.js $<TARGET_FILE:rpt>)
+# GCC 15 defaults to C23, whose strrchr preserves const. This QuickJS
+# version uses the C11 signature. CMake can otherwise omit the dialect flag.
+if(CMAKE_C_COMPILER_ID STREQUAL "GNU")
+  target_compile_options(qjs PRIVATE -std=gnu11)
+endif()
