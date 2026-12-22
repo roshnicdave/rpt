@@ -9,7 +9,7 @@ FetchContent_MakeAvailable(raylib quickjs)
 add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/bundle.h
  COMMAND node embed.js ${CMAKE_CURRENT_BINARY_DIR}/bundle.h
  WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
- DEPENDS embed.js desktop.js art.js engine.js lesson.js VERBATIM)
+ DEPENDS assets/rpt.png embed.js desktop.js art.js engine.js lesson.js VERBATIM)
 add_executable(rpt MACOSX_BUNDLE native.cpp ${CMAKE_CURRENT_BINARY_DIR}/bundle.h)
 target_compile_features(rpt PRIVATE cxx_std_17)
 target_include_directories(rpt PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
@@ -21,4 +21,18 @@ add_test(NAME shared_session COMMAND node ${CMAKE_CURRENT_SOURCE_DIR}/integratio
 # but only subtracts it from base_name. Keep GCC's const warning visible.
 if(CMAKE_C_COMPILER_ID STREQUAL "GNU")
   target_compile_options(qjs PRIVATE -Wno-error=discarded-qualifiers)
+endif()
+
+if(APPLE)
+  target_sources(rpt PRIVATE assets/rpt.icns)
+  set_source_files_properties(assets/rpt.icns PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+  set_target_properties(rpt PROPERTIES MACOSX_BUNDLE_ICON_FILE rpt.icns)
+elseif(WIN32)
+  enable_language(RC)
+  target_sources(rpt PRIVATE assets/rpt.rc)
+  target_include_directories(rpt PRIVATE assets)
+else()
+  install(TARGETS rpt RUNTIME DESTINATION bin)
+  install(FILES assets/rpt.png DESTINATION share/icons/hicolor/256x256/apps)
+  install(FILES assets/rpt.desktop DESTINATION share/applications)
 endif()

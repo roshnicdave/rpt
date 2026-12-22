@@ -160,6 +160,11 @@ int main(int argc, char **argv) try {
     SetTraceLogLevel(LOG_WARNING);
     SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_WINDOW_HIGHDPI);
     InitWindow(1080, 720, "rpt");
+#ifndef __APPLE__
+    Image icon = LoadImageFromMemory(".png", iconPNG, sizeof(iconPNG));
+    SetWindowIcon(icon);
+    UnloadImage(icon);
+#endif
     SetWindowMinSize(760, 520);
     font = GetFontDefault();
     for (auto p : {"/System/Library/Fonts/Supplemental/Arial.ttf",
