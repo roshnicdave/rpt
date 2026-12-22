@@ -15,6 +15,8 @@ ctest --test-dir build -C Release --output-on-failure
 
 Open build/rpt.app on macOS, build/rpt on Linux or build/Release/rpt.exe with a Windows Visual Studio build.
 
+After a ping, use the arrows to step through individual transmissions. Pause, resume or replay the trace without sending another ping or changing the ARP cache.
+
 ## Control a running lab
 
 Run the binary without arguments to open the GUI. Select PC2, type an IPv4 address with prefix, and press Enter. Alternatively use the same executable from a terminal. On macOS, from the project directory:

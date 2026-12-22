@@ -1,6 +1,8 @@
 import { initial, run, mac } from "./engine.js";
 import { objective, lesson } from "./lesson.js";
 import { art } from "./art.js";
+import { Replay } from "./replay.js";
+const replay = new Replay();
 let s,
   passed,
   mode = "",
@@ -8,7 +10,6 @@ let s,
   msg = "",
   drag,
   link = "",
-  start = -10,
   now = 0,
   zoom = 1,
   selected = "",
@@ -24,8 +25,8 @@ globalThis.loadSession = (data) => {
   passed = saved.passed;
   if (!s.devices[selected]) selected = "";
   if (drag && !s.devices[drag.id]) drag = null;
-  if (saved.lastPing && Date.now() - saved.lastPing < 5200)
-    start = now - (Date.now() - saved.lastPing) / 1000;
+  if (saved.lastPing && saved.lastPing !== lastPing)
+    replay.play(now, Math.max(0, (Date.now() - saved.lastPing) / 1000));
   lastPing = saved.lastPing;
 };
 let lastPing;
@@ -36,7 +37,7 @@ globalThis.command = (line) => {
     const [cmd] = line.split(/\s+/);
     if (cmd === "ip" && mode !== "console") selected = "";
     if (cmd === "ping") {
-      start = now;
+      replay.play(now);
       lastPing = Date.now();
       passed =
         objective(s, false).command === line && result.startsWith("Reply");
@@ -45,7 +46,7 @@ globalThis.command = (line) => {
     } else if (!["show", "help", "arp", "mac", "move"].includes(cmd)) {
       passed = false;
       lastPing = 0;
-      start = -10;
+
       msg = "";
     }
     if (!s.devices[selected]) selected = "";
@@ -95,14 +96,14 @@ globalThis.frame = (raw) => {
     for (let j = 68; j < H; j += 22) box(i, j, 1.5, 1.5, edge);
   for (const [a, b] of Object.entries(s.links))
     paint(1, ...pos(a), ...pos(b), 0x926357);
-  const progress = (t - start) / 0.6,
+  const progress = replay.position(t),
     step = s.trace[Math.floor(progress)];
   if (step) {
     const [a, b] = pos(step.from);
     for (const dest of step.to) {
       const [c, d] = pos(dest),
         k = progress % 1;
-      paint(3, a + (c - a) * k, b + (d - b) * k, 6, orange);
+      paint(3, a + (c - a) * k, b + (d - b) * k, 6, 0, orange);
     }
   }
   const z = Math.min(w / 560, H / 380, 2) * zoom;
@@ -169,6 +170,20 @@ globalThis.frame = (raw) => {
       mode = task.action;
       link = "";
     }
+  }
+  if (s.trace.length && mode !== "reset" && mode !== "console") {
+    const count = s.trace.length;
+    const action = !step ? "Replay" : replay.held === null ? "Pause" : "Play";
+    if (button("<", w - 202, 66, 34, muted)) replay.step(t, count, -1);
+    if (button(action, w - 168, 66, 72)) replay.toggle(t, count);
+    if (button(">", w - 96, 66, 34, muted)) replay.step(t, count, 1);
+    text(
+      Math.min(count, Math.floor(progress) + 1) + "/" + count,
+      w - 54,
+      76,
+      muted,
+      14,
+    );
   }
   if (mode === "reset" && button("Confirm reset", W - 225, 60, 144, orange)) {
     out = "reset";
@@ -245,7 +260,7 @@ globalThis.frame = (raw) => {
     if (button("x", W - 54, H - 55, 42)) select("");
   }
   const label =
-    step?.label ||
+    (mode !== "console" && step?.label.replace(" · ", "  -  ")) ||
     (mode === "cable"
       ? link
         ? link + "  >  ..."
