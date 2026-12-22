@@ -5,15 +5,12 @@
   "main": "engine.js",
   "scripts": {
     "test": "node --test",
-    "lab": "node cli.js",
-    "build": "node build.js"
+    "build": "cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build --config Release --target rpt --parallel 4"
   },
   "keywords": [],
   "author": "",
   "type": "module",
   "devDependencies": {
-    "esbuild": "^0.28.2",
-    "lucide-static": "^1.94.0",
-    "playwright": "^1.66.1"
+    "esbuild": "^0.28.2"
   }
 }

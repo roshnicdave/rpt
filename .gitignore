@@ -1,3 +1,6 @@
 node_modules/
 .DS_Store
 dist/
+bundle.h
+build/
+preview.png

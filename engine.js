@@ -1,6 +1,6 @@
 import { lesson } from "./lesson.js";
 export const initial = (lab = lesson) => ({
-  devices: structuredClone(lab.devices),
+  devices: JSON.parse(JSON.stringify(lab.devices)),
   links: { ...lab.links },
   arp: {},
   tables: {},
