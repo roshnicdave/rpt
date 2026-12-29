@@ -54,6 +54,12 @@ do show ip interface brief
 4. Press Escape twice and ping again. The disabled port blocks delivery. Reopen SW1's IOS console in the same window and enter `no shutdown`, then `end`. Repeat the ping.
 5. To practice rewiring, select Fa0/2 in the switch inspector, press **D**, then **C**. Choose SW1 and PC2, pick an available port and confirm. Check the learned port after another ping.
 
+## Canvas
+
+On a Mac trackpad, pinch to zoom at the pointer and slide two fingers to pan. With a mouse, drag empty space to pan or hold Control while scrolling to zoom. Press **0** to restore the original view without changing the lab.
+
+Shift-click devices to add or remove them from a selection. Shift-drag from empty space to add everything inside the rectangle. Drag any selected device to move the group together. Escape or a blank click clears the selection. The CLI equivalent of moving a group five percentage points to the right is `translate PC1,PC2 5 0`.
+
 ## Keyboard
 
 | Context | Keys |

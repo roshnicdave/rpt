@@ -1,3 +1,7 @@
+import { Camera } from "./camera.js";
+const camera = new Camera(),
+  group = new Set();
+let background;
 import { Console } from "./ios.js";
 import { upgrade, cableAt, peer, up, ports } from "./ports.js";
 import { inspector, terminal, newCable, patchPanel } from "./panels.js";
@@ -26,7 +30,6 @@ let s,
   drag,
   link = "",
   now = 0,
-  zoom = 1,
   selected = "",
   until = 0;
 const icons = { pc: art(true), switch: art(false) };
@@ -37,6 +40,13 @@ function notify(text) {
 globalThis.loadSession = (data) => {
   const saved = data ? JSON.parse(data) : { state: initial() };
   s = upgrade(saved.state);
+  for (const id of group) if (!s.devices[id]) group.delete(id);
+  if (!data) {
+    group.clear();
+    camera.reset();
+    drag = background = null;
+    selected = mode = focus = "";
+  }
   if (!s.devices[iosId]) iosId = "";
   if (!s.devices[link]) link = "";
   if (patch && (!s.devices[patch.a] || !s.devices[patch.b])) patch = null;
@@ -68,7 +78,11 @@ globalThis.command = (line) => {
       return JSON.stringify({ result, state: s });
     }
     const result = run(s, line);
-    if (line === "reset") sessions.clear();
+    if (line === "reset") {
+      sessions.clear();
+      group.clear();
+      camera.reset();
+    }
     if (line.startsWith("remove ")) sessions.delete(line.split(" ")[1]);
 
     const [cmd] = line.split(/\s+/);
@@ -80,7 +94,9 @@ globalThis.command = (line) => {
         objective(s, false).command === line && result.startsWith("Reply");
       notify(result);
       until += s.trace.length * 0.6;
-    } else if (!["show", "help", "arp", "mac", "move"].includes(cmd)) {
+    } else if (
+      !["show", "help", "arp", "mac", "move", "translate"].includes(cmd)
+    ) {
       passed = false;
       lastPing = 0;
 
@@ -106,7 +122,9 @@ const text = (t, x, y, c = ink, size = 16, center = false) =>
   paint(2, x, y, size, +center, c, String(t));
 globalThis.frame = (raw) => {
   const fields = raw.split(" "),
-    [W, H, x, y, pressed, down, t] = fields.splice(0, 7).map(Number);
+    [W, H, x, y, pressed, down, t, shift, dx, dy, pinch] = fields
+      .splice(0, 11)
+      .map(Number);
   now = t;
   let out = "";
   let keys = fields.join(" ");
@@ -122,6 +140,8 @@ globalThis.frame = (raw) => {
       link = "";
       input = s.devices[selected]?.ip || "";
     } else {
+      group.clear();
+      drag = background = null;
       selected = "";
       input = "";
       focus = "";
@@ -166,8 +186,12 @@ globalThis.frame = (raw) => {
         mode = "console";
         input = "";
       }
-      if (k === "+" || k === "-")
-        zoom = Math.max(0.7, Math.min(1.2, zoom + (k === "+" ? 0.1 : -0.1)));
+      if (k === "+" || k === "=" || k === "-")
+        camera.update(0, 0, k === "-" ? 1 / 1.15 : 1.15);
+      if (k === "0") camera.reset();
+      if (k === "\x07" && !selected) {
+        for (const id of ids) group.add(id);
+      }
       if (k.toLowerCase() === "c") {
         mode = mode === "cable" ? "" : "cable";
         link = "";
@@ -192,6 +216,7 @@ globalThis.frame = (raw) => {
     return hover && click;
   }
   function select(id) {
+    group.clear();
     chosenPort = 0;
     replaceInput = false;
     selected = id;
@@ -199,15 +224,40 @@ globalThis.frame = (raw) => {
     input = s.devices[id]?.ip || "";
     msg = "";
   }
-  const pos = (id) => {
-    const v = s.devices[id];
-    return [
-      w * (0.5 + zoom * (v.x / 100 - 0.5)),
-      H * (0.5 + zoom * (v.y / 100 - 0.5)),
-    ];
-  };
-  for (let i = 12; i < w; i += 22)
-    for (let j = 68; j < H; j += 22) box(i, j, 1.5, 1.5, edge);
+  const canvas =
+    !modal && mode !== "console" && x >= 0 && x < w && y > 54 && y < H - 74;
+  if (canvas && !drag && !background && (dx || dy || pinch)) {
+    camera.update(dx / w, dy / H, Math.exp(pinch), x / w, y / H);
+  }
+  if (background?.pan) {
+    camera.update((x - background.x) / w, (y - background.y) / H, 1);
+    background.x = x;
+    background.y = y;
+  }
+  const zoom = camera.zoom;
+  const pos = (id) => camera.project(s.devices[id], w, H);
+  let gap = 22 * zoom;
+  while (gap < 16) gap *= 2;
+  while (gap > 32) gap /= 2;
+  const phase = (v) => ((v % gap) + gap) % gap;
+  for (
+    let i = phase(w * (0.5 + camera.x) + (12 - w * 0.5) * zoom);
+    i < w;
+    i += gap
+  )
+    for (
+      let j = 54 + phase(H * (0.5 + camera.y) + (68 - H * 0.5) * zoom - 54);
+      j < H;
+      j += gap
+    )
+      box(i, j, 1.5, 1.5, edge);
+  const inside = (a, b) =>
+    background &&
+    !background.pan &&
+    a >= Math.min(background.x, x) &&
+    a <= Math.max(background.x, x) &&
+    b >= Math.min(background.y, y) &&
+    b <= Math.max(background.y, y);
   for (const c of s.cables) {
     const a = pos(c.a),
       b = pos(c.b),
@@ -253,7 +303,18 @@ globalThis.frame = (raw) => {
     const [a, b] = pos(id);
     const hot = hit(a - 32 * z, b - 24 * z, 64 * z, 48 * z + 38);
     if (hot && click && y > 104 && y < H - 84) picked = id;
-    if (id === focus || id === link)
+    const marked = group.has(id) || inside(a, b);
+    if (marked) {
+      paint(4, a - z * 34, b - z * 25, z * 68, z * 50, 0xb56a39);
+      paint(
+        4,
+        a - z * 34 + 2,
+        b - z * 25 + 2,
+        z * 68 - 4,
+        z * 50 - 4,
+        0x422836,
+      );
+    } else if (id === focus || id === link)
       paint(4, a - z * 36, b - z * 26, z * 72, z * 52, 0x563443);
     for (const [dx, dy, dw, dh, c] of icons[v.kind])
       box(
@@ -271,7 +332,7 @@ globalThis.frame = (raw) => {
       id,
       a,
       b + 24 * z + 4,
-      hot || selected === id || focus === id ? orange : ink,
+      marked || hot || selected === id || focus === id ? orange : ink,
       16,
       true,
     );
@@ -279,6 +340,7 @@ globalThis.frame = (raw) => {
   }
   if (picked) {
     if (mode === "cable") {
+      group.clear();
       if (!link) {
         link = picked;
         pinned = "";
@@ -300,17 +362,51 @@ globalThis.frame = (raw) => {
         link = "";
         mode = "";
       }
+    } else if (shift) {
+      if (selected) group.add(selected);
+      selected = "";
+      if (group.has(picked)) group.delete(picked);
+      else group.add(picked);
     } else if (pick) {
       select(pick);
       focus = "";
       return "";
-    } else drag = { id: picked, x, y };
+    } else {
+      if (!group.has(picked)) group.clear();
+      drag = { id: picked, ids: group.size ? [...group] : [picked], x, y };
+    }
+  } else if (canvas && pressed && y > 104 && y < H - 84 && !mode) {
+    if (!shift) group.clear();
+    background = { x, y, pan: !shift };
+  }
+  if (background) {
+    if (!background.pan) {
+      const a = Math.min(x, background.x),
+        b = Math.min(y, background.y),
+        bw = Math.abs(x - background.x),
+        bh = Math.abs(y - background.y);
+      paint(7, a, b, bw, bh, orange);
+      if (!down) {
+        for (const id of Object.keys(s.devices))
+          if (inside(...pos(id))) group.add(id);
+        selected = "";
+      }
+    }
+    if (!down) background = null;
   }
   if (drag) {
-    if (Math.hypot(x - drag.x, y - drag.y) > 5) drag.moved = true;
+    if (Math.hypot(x - drag.x, y - drag.y) > 4) drag.moved = true;
     if (drag.moved) {
-      const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
-      out = `move ${drag.id} ${clamp(50 + ((x / w - 0.5) * 100) / zoom, 10, 90)} ${clamp(50 + ((y / H - 0.5) * 100) / zoom, 25, 72)}`;
+      if (x !== drag.x || y !== drag.y)
+        out =
+          "translate " +
+          drag.ids.join(",") +
+          " " +
+          (100 * (x - drag.x)) / (w * zoom) +
+          " " +
+          (100 * (y - drag.y)) / (H * zoom);
+      drag.x = x;
+      drag.y = y;
     } else if (!down) select(drag.id);
     if (!down) drag = null;
   }
@@ -370,7 +466,7 @@ globalThis.frame = (raw) => {
   if (mode === "reset" && button("Confirm reset", W - 225, 60, 144, orange)) {
     out = "reset";
     select("");
-    zoom = 1;
+    camera.reset();
   }
   if (mode === "hint") {
     const parts = task.hint.match(/.{1,60}(?:\s|$)/g) || [task.hint];
@@ -379,17 +475,39 @@ globalThis.frame = (raw) => {
     );
   }
   const controls = ["+ PC", "+ Switch", "Cable", "-", "+"];
-  if (!selected && mode !== "console" && W > 890)
+  if (!modal && !mode && (camera.x || camera.y || zoom !== 1)) {
+    if (
+      button(
+        Math.round(zoom * 100) + "%   [0]",
+        w - 119,
+        w < 680 ? 106 : H - 58,
+        100,
+        muted,
+      )
+    )
+      camera.reset();
+  }
+  if (group.size && !selected && !mode)
+    text(group.size + " selected   Esc", 22, H - 48, orange, 14);
+  else if (!selected && mode !== "console" && W > 890)
     text(
       focus
         ? "Enter  Open" + (s.devices[focus]?.ports ? "    I  IOS" : "")
-        : "Tab  Devices",
+        : "Tab  Devices     Shift  Select",
       22,
       H - 48,
       muted,
       14,
     );
-  if (s.trace.length && mode !== "console" && !selected && W > 940)
+  if (
+    !camera.x &&
+    !camera.y &&
+    zoom === 1 &&
+    s.trace.length &&
+    mode !== "console" &&
+    !selected &&
+    W > 940
+  )
     text("Space  Play / pause", W - 169, H - 48, muted, 14);
 
   paint(4, w / 2 - 210, H - 66, 420, 48, base);
@@ -409,7 +527,7 @@ globalThis.frame = (raw) => {
         pinned = "";
         link = "";
         mode = mode === "cable" ? "" : "cable";
-      } else zoom = Math.max(0.7, Math.min(1.2, zoom + (i === 3 ? -0.1 : 0.1)));
+      } else camera.update(0, 0, i === 3 ? 1 / 1.15 : 1.15);
     }
   });
   let enter = false;

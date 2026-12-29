@@ -1,5 +1,8 @@
 cmake_minimum_required(VERSION 3.20)
 project(rpt LANGUAGES C CXX)
+if(APPLE)
+  enable_language(OBJC)
+endif()
 include(FetchContent)
 set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
 set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
@@ -9,7 +12,7 @@ FetchContent_MakeAvailable(raylib quickjs)
 add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/bundle.h
  COMMAND node embed.js ${CMAKE_CURRENT_BINARY_DIR}/bundle.h
  WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
- DEPENDS ios.js panels.js ports.js assets/rpt.png embed.js desktop.js replay.js art.js engine.js lesson.js VERBATIM)
+ DEPENDS camera.js ios.js panels.js ports.js assets/rpt.png embed.js desktop.js replay.js art.js engine.js lesson.js VERBATIM)
 add_executable(rpt MACOSX_BUNDLE native.cpp ${CMAKE_CURRENT_BINARY_DIR}/bundle.h)
 target_compile_features(rpt PRIVATE cxx_std_17)
 target_include_directories(rpt PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
@@ -24,7 +27,7 @@ if(CMAKE_C_COMPILER_ID STREQUAL "GNU")
 endif()
 
 if(APPLE)
-  target_sources(rpt PRIVATE assets/rpt.icns)
+  target_sources(rpt PRIVATE gestures.m assets/rpt.icns)
   set_source_files_properties(assets/rpt.icns PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
   set_target_properties(rpt PROPERTIES MACOSX_BUNDLE_ICON_FILE rpt.icns)
 elseif(WIN32)

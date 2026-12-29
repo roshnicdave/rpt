@@ -48,7 +48,7 @@ function subnet(cidr) {
   };
 }
 export const help =
-  "show | add pc | add switch | connect PC2 SW1 Fa0/2 straight | connect SW1 SW2 Gi0/1 Gi0/1 cross | disconnect PC2 | disconnect SW1 Fa0/2 | ios SW1 show interfaces status | ip PC2 192.168.1.20/24 | ping PC1 192.168.1.20 | arp PC1 | mac SW1 | remove PC2 | reset";
+  "show | translate PC1,PC2 dx dy | add pc | add switch | connect PC2 SW1 Fa0/2 straight | connect SW1 SW2 Gi0/1 Gi0/1 cross | disconnect PC2 | disconnect SW1 Fa0/2 | ios SW1 show interfaces status | ip PC2 192.168.1.20/24 | ping PC1 192.168.1.20 | arp PC1 | mac SW1 | remove PC2 | reset";
 export function run(s, line) {
   let [cmd, a, b, c, ...rest] = line.trim().split(/\s+/);
   const d = s.devices,
@@ -63,6 +63,30 @@ export function run(s, line) {
     s.arp = {};
     s.trace = [];
   };
+  if (cmd === "translate") {
+    if (
+      !a ||
+      !b ||
+      !c ||
+      rest.length ||
+      !Number.isFinite(+b) ||
+      !Number.isFinite(+c)
+    )
+      throw Error("Expected translate PC1,PC2 dx dy");
+    const devices = [...new Set(a.split(","))].map((id) => need(id));
+    const clamp = (n, axis) =>
+      Math.max(
+        -Math.min(...devices.map((v) => v[axis])),
+        Math.min(n, 100 - Math.max(...devices.map((v) => v[axis]))),
+      );
+    const dx = clamp(+b, "x"),
+      dy = clamp(+c, "y");
+    for (const v of devices) {
+      v.x += dx;
+      v.y += dy;
+    }
+    return a;
+  }
   if (cmd === "connect") {
     need(a);
     need(b);

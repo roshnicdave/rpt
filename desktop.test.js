@@ -8,7 +8,9 @@ globalThis.paint = (...args) => {
 const state = () => JSON.parse(snapshot()).state;
 function press(keys = "", x = 0, y = 0, click = 0) {
   visible = [];
-  const line = frame("1080 720 " + x + " " + y + " " + click + " 0 2 " + keys);
+  const line = frame(
+    "1080 720 " + x + " " + y + " " + click + " 0 2 0 0 0 0 " + keys,
+  );
   if (line) {
     const data = JSON.parse(command(line));
     assert.equal(data.error, undefined, line);
@@ -43,4 +45,55 @@ test("keyboard-only lab, disconnect, rewire, and inspect live IOS output", () =>
   press("", 540, 202, 1);
   press("", 540, 202);
   assert.ok(visible.includes("Fa0/5"));
+});
+function pointer(
+  x,
+  y,
+  { click = 0, down = 0, shift = 0, dx = 0, dy = 0, pinch = 0 } = {},
+) {
+  visible = [];
+  const line = frame(
+    [1080, 720, x, y, click, down, 2, shift, dx, dy, pinch, ""].join(" "),
+  );
+  if (line) assert.equal(JSON.parse(command(line)).error, undefined);
+}
+test("pan and pinch at PC1 keep device positions and drag targets aligned", () => {
+  loadSession("");
+  const before = state();
+  pointer(300, 480, { dx: 48, dy: -42 });
+  pointer(350, 440, { pinch: Math.log(2) });
+  assert.deepEqual(state(), before);
+  pointer(350, 440, { click: 1, down: 1 });
+  pointer(458, 440);
+  assert.equal(state().devices.PC1.x, 33);
+  press("0");
+  pointer(356, 482, { click: 1, shift: 1 });
+  assert.ok(visible.includes("1 selected   Esc"));
+});
+test("Shift toggles, box selection and group drag leave wiring intact", () => {
+  loadSession("");
+  const before = state();
+  for (const x of [302, 778, 778]) pointer(x, 482, { click: 1, shift: 1 });
+  assert.ok(visible.includes("1 selected   Esc"));
+  pointer(210, 380, { click: 1, down: 1, shift: 1 });
+  pointer(870, 540, { shift: 1 });
+  assert.ok(visible.includes("2 selected   Esc"));
+  pointer(302, 482, { click: 1, down: 1 });
+  pointer(410, 554);
+  assert.deepEqual(state().cables, before.cables);
+  assert.equal(state().devices.PC1.x, 38);
+  assert.equal(state().devices.PC2.x, 82);
+  assert.equal(state().devices.PC2.y, 77);
+  assert.equal(state().devices.SW1.x, 50);
+  press("\x1b");
+  press("");
+  assert.ok(!visible.some((t) => t.includes("selected")));
+});
+test("a group stops as a unit at the edge and invalid moves are atomic", () => {
+  loadSession("");
+  const before = state();
+  assert.ok(JSON.parse(command("translate PC1,missing 5 10")).error);
+  assert.deepEqual(state(), before);
+  command("translate PC1,PC2 200 0");
+  assert.equal(state().devices.PC2.x - state().devices.PC1.x, 44);
 });

@@ -46,6 +46,11 @@ struct Lock {
 #endif
   }
 };
+#ifdef __APPLE__
+extern "C" void installGestures();
+extern "C" void readGestures(double *, double *, double *);
+extern "C" void removeGestures();
+#endif
 JSContext *ctx;
 Font font, mono;
 JSValue paint(JSContext *c, JSValueConst, int argc, JSValueConst *a) {
@@ -55,6 +60,10 @@ JSValue paint(JSContext *c, JSValueConst, int argc, JSValueConst *a) {
   Color col = GetColor(((unsigned)v[5] << 8) | 255);
   float x = v[1], y = v[2], w = v[3], h = v[4];
   switch ((int)v[0]) {
+  case 7:
+    DrawRectangleRec({x, y, w, h}, Fade(col, .12f));
+    DrawRectangleLinesEx({x, y, w, h}, 1, col);
+    break;
   case 6:
     DrawRectangleRec({x, y, w, h}, Fade(col, .78f));
     break;
@@ -189,6 +198,10 @@ int main(int argc, char **argv) try {
         SetTextureFilter(mono.texture, TEXTURE_FILTER_BILINEAR);
         break;
       }
+#ifdef __APPLE__
+    installGestures();
+#endif
+    double activeUntil = 0;
     double poll = 0;
     int frame = 0;
     string pending;
@@ -218,7 +231,21 @@ int main(int argc, char **argv) try {
         keys += '\x05';
       if (IsKeyPressed(KEY_RIGHT))
         keys += '\x06';
-      auto wheel = GetMouseWheelMove();
+      double horizontal = 0, vertical = 0, pinch = 0;
+#ifdef __APPLE__
+      readGestures(&horizontal, &vertical, &pinch);
+#else
+      const auto delta = GetMouseWheelMoveV();
+      if (IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL))
+        pinch = delta.y * .12;
+      else {
+        horizontal = delta.x * 36;
+        vertical = delta.y * 36;
+      }
+#endif
+      if (horizontal || vertical || pinch)
+        activeUntil = GetTime() + .2;
+      auto wheel = vertical;
       if (wheel > 0 || IsKeyPressed(KEY_PAGE_UP))
         keys += '\x03';
       if (wheel < 0 || IsKeyPressed(KEY_PAGE_DOWN))
@@ -237,22 +264,29 @@ int main(int argc, char **argv) try {
       if ((IsKeyDown(KEY_LEFT_SUPER) || IsKeyDown(KEY_LEFT_CONTROL)) &&
           IsKeyPressed(KEY_A))
         keys = "\x07";
-      string input =
-          TextFormat("%d %d %d %d %d %d %.4f ", GetScreenWidth(),
-                     GetScreenHeight(), GetMouseX(), GetMouseY(),
-                     IsMouseButtonPressed(0), IsMouseButtonDown(0), GetTime());
+      string input = TextFormat(
+          "%d %d %d %d %d %d %.4f %d %.6f %.6f %.7f ", GetScreenWidth(),
+          GetScreenHeight(), GetMouseX(), GetMouseY(), IsMouseButtonPressed(0),
+          IsMouseButtonDown(0), GetTime(),
+          IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT), horizontal,
+          vertical, pinch);
       BeginDrawing();
       ClearBackground(GetColor(0x21131dff));
       pending = call("frame", input + keys);
       EndDrawing();
-      SetTargetFPS(IsMouseButtonDown(0) || IsKeyDown(KEY_BACKSPACE) ? 60
-                   : IsWindowFocused()                              ? 30
-                                                                    : 8);
+      SetTargetFPS(GetTime() < activeUntil || IsMouseButtonDown(0) ||
+                           IsKeyDown(KEY_BACKSPACE)
+                       ? 60
+                   : IsWindowFocused() ? 30
+                                       : 8);
       if (argc > 1 && string(argv[1]) == "--smoke" && ++frame == 65) {
         TakeScreenshot("preview.png");
         break;
       }
     }
+#ifdef __APPLE__
+    removeGestures();
+#endif
     CloseWindow();
   }
   JS_FreeContext(ctx);
