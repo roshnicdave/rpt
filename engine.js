@@ -1,4 +1,4 @@
-import { lesson } from "./lesson.js";
+import { lesson, trunkLab, configureTrunkLab } from "./lesson.js";
 import {
   connect,
   detach,
@@ -9,14 +9,36 @@ import {
   transmit,
   up,
 } from "./ports.js";
-export const initial = (lab = lesson) =>
-  upgrade({
+export function initial(lab = lesson) {
+  const s = upgrade({
+    lab: lab === trunkLab ? "trunk" : "first",
     devices: JSON.parse(JSON.stringify(lab.devices)),
     links: { ...lab.links },
     arp: {},
     tables: {},
     trace: [],
   });
+  if (lab === trunkLab) configureTrunkLab(s);
+  return s;
+}
+export function verified(s) {
+  if (s.lab !== "trunk") return true;
+  if (!s.devices.PC3?.ip || !s.devices.PC4?.ip || !s.devices.PC2?.ip)
+    return false;
+  if (
+    s.devices.PC2.ip.split("/")[0] !== "192.168.10.12" ||
+    s.devices.PC4.ip.split("/")[0] !== "192.168.20.12"
+  )
+    return false;
+  const probe = JSON.parse(JSON.stringify(s));
+  probe.arp = {};
+  probe.tables = {};
+  if (!s.trace.some((step) => step.tags?.includes(10))) return false;
+  return (
+    run(probe, "ping PC3 192.168.20.12").startsWith("Reply") &&
+    probe.trace.some((step) => step.tags?.includes(20))
+  );
+}
 export const mac = (id) =>
   "02:00:00:00:" +
   Number(id.slice(2)).toString(16).padStart(4, "0").match(/../g).join(":");
@@ -48,7 +70,7 @@ function subnet(cidr) {
   };
 }
 export const help =
-  "show | translate PC1,PC2 dx dy | add pc | add switch | connect PC2 SW1 Fa0/2 straight | connect SW1 SW2 Gi0/1 Gi0/1 cross | disconnect PC2 | disconnect SW1 Fa0/2 | ios SW1 show interfaces status | ip PC2 192.168.1.20/24 | ping PC1 192.168.1.20 | arp PC1 | mac SW1 | remove PC2 | reset";
+  "lab first | lab trunk | show | translate PC1,PC2 dx dy | add pc | add switch | connect PC2 SW1 Fa0/2 straight | connect SW1 SW2 Gi0/1 Gi0/1 cross | disconnect PC2 | disconnect SW1 Fa0/2 | ios SW1 show interfaces status | ip PC2 192.168.1.20/24 | ping PC1 192.168.1.20 | arp PC1 | mac SW1 | remove PC2 | reset";
 export function run(s, line) {
   let [cmd, a, b, c, ...rest] = line.trim().split(/\s+/);
   const d = s.devices,
@@ -130,7 +152,7 @@ export function run(s, line) {
     case "help":
       return help;
     case "reset":
-      Object.assign(s, initial());
+      Object.assign(s, initial(s.lab === "trunk" ? trunkLab : lesson));
       return "Lab restored.";
     case "show":
       return Object.entries(d)

@@ -1,3 +1,4 @@
+import { defaults, ingressVlan, canSend } from "./vlan.js";
 export const ports = [
   ...Array.from({ length: 8 }, (_, i) => "Fa0/" + (i + 1)),
   "Gi0/1",
@@ -16,9 +17,13 @@ export function initSwitch(v) {
   v.ports = Object.fromEntries(
     ports.map((p) => [p, { shutdown: false, auto: true, description: "" }]),
   );
+  defaults(v);
 }
 export function upgrade(s) {
-  if (s.cables) return s;
+  if (s.cables) {
+    for (const v of Object.values(s.devices)) if (v.ports) defaults(v);
+    return s;
+  }
   s.cables = [];
   for (const v of Object.values(s.devices))
     if (v.kind === "switch") initSwitch(v);
@@ -45,6 +50,9 @@ export function up(s, c) {
 }
 export function status(s, id, p) {
   if (s.devices[id].ports[p].shutdown) return "disabled";
+  const v = s.devices[id],
+    q = v.ports[p];
+  if (q.mode === "access" && !v.vlans[q.access]) return "inactive";
   return up(s, cableAt(s, id, p)) ? "connected" : "notconnect";
 }
 export function reachable(s, a, b, physical = false) {
@@ -93,32 +101,53 @@ export function detach(s, c) {
       if (p === port) delete s.tables[id][m];
   }
 }
-// A single broadcast domain with no loops. Learn on ingress and flood
-// unknown destinations through forwarding ports except the receiving port.
+// VLAN 1 keeps the original MAC keys so existing lab files remain readable.
+const key = (n, mac) => (n === 1 ? mac : n + "/" + mac);
 export function transmit(s, from, source, dest, label) {
   const first = cableAt(s, from, "Fa0");
   if (!up(s, first)) return new Set();
   const [sw, p] = peer(first, from);
   const received = new Set();
   s.trace.push({ label, from, to: [sw], ingress: p });
-  const queue = [[sw, p]];
-  for (const [id, ingress] of queue) {
+  const queue = [[sw, p, null]];
+  for (const [id, ingress, tag] of queue) {
+    const v = s.devices[id];
+    const vlan = ingressVlan(v, v.ports[ingress], tag);
+    if (vlan === null) {
+      s.trace.push({
+        label: "VLAN dropped on " + id + " " + ingress,
+        from: id,
+        to: [],
+        ingress,
+        tag,
+      });
+      continue;
+    }
+    const tags = [];
     const table = (s.tables[id] ??= {});
-    table[source] = ingress;
+    table[key(vlan, source)] = ingress;
+    const target = dest && table[key(vlan, dest)];
     const to = [],
       egress = [];
     for (const port of ports) {
-      if (port === ingress || (dest && table[dest] && table[dest] !== port))
+      if (
+        port === ingress ||
+        (target && target !== port) ||
+        !canSend(v.ports[port], vlan)
+      )
         continue;
       const c = cableAt(s, id, port);
       if (!up(s, c)) continue;
       const [next, input] = peer(c, id);
       to.push(next);
       egress.push(port);
-      if (s.devices[next].ports) queue.push([next, input]);
-      else received.add(next);
+      const q = v.ports[port];
+      const wire = q.mode === "trunk" && q.native !== vlan ? vlan : null;
+      tags.push(wire);
+      if (s.devices[next].ports) queue.push([next, input, wire]);
+      else if (wire === null) received.add(next);
     }
-    s.trace.push({ label, from: id, to, ingress, egress });
+    s.trace.push({ label, from: id, to, ingress, egress, vlan, tag, tags });
   }
   return received;
 }
