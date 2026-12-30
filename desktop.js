@@ -32,6 +32,18 @@ let s,
   now = 0,
   selected = "",
   until = 0;
+const mint = 0x93ebcf;
+const palette = {
+  372332: 0x18363a,
+  996465: 0x408881,
+  ffcda1: 0xd7fff0,
+  eaa883: mint,
+  f3bb91: 0xb8f4de,
+  ffaf53: mint,
+  "46303a": 0x1b383b,
+  392633: 0x253e41,
+  "85545a": 0x317570,
+};
 const icons = { pc: art(true), switch: art(false) };
 function notify(text) {
   msg = text;
@@ -303,19 +315,12 @@ globalThis.frame = (raw) => {
     const [a, b] = pos(id);
     const hot = hit(a - 32 * z, b - 24 * z, 64 * z, 48 * z + 38);
     if (hot && click && y > 104 && y < H - 84) picked = id;
-    const marked = group.has(id) || inside(a, b);
-    if (marked) {
-      paint(4, a - z * 34, b - z * 25, z * 68, z * 50, 0xb56a39);
-      paint(
-        4,
-        a - z * 34 + 2,
-        b - z * 25 + 2,
-        z * 68 - 4,
-        z * 50 - 4,
-        0x422836,
-      );
-    } else if (id === focus || id === link)
-      paint(4, a - z * 36, b - z * 26, z * 72, z * 52, 0x563443);
+    const marked =
+      group.has(id) ||
+      inside(a, b) ||
+      id === focus ||
+      id === link ||
+      id === selected;
     for (const [dx, dy, dw, dh, c] of icons[v.kind])
       box(
         Math.round(a + (dx - 32) * z),
@@ -326,16 +331,9 @@ globalThis.frame = (raw) => {
           ? up(s, cableAt(s, id, ports[(dx - 7) / 6]))
             ? 0x99d59b
             : 0x654453
-          : parseInt(c, 16),
+          : (marked && palette[c]) || parseInt(c, 16),
       );
-    text(
-      id,
-      a,
-      b + 24 * z + 4,
-      marked || hot || selected === id || focus === id ? orange : ink,
-      16,
-      true,
-    );
+    text(id, a, b + 24 * z + 4, marked ? mint : hot ? orange : ink, 16, true);
     if (v.ip) text(v.ip.split("/")[0], a, b + 24 * z + 25, muted, 14, true);
   }
   if (picked) {
@@ -381,11 +379,6 @@ globalThis.frame = (raw) => {
   }
   if (background) {
     if (!background.pan) {
-      const a = Math.min(x, background.x),
-        b = Math.min(y, background.y),
-        bw = Math.abs(x - background.x),
-        bh = Math.abs(y - background.y);
-      paint(7, a, b, bw, bh, orange);
       if (!down) {
         for (const id of Object.keys(s.devices))
           if (inside(...pos(id))) group.add(id);

@@ -97,3 +97,27 @@ test("a group stops as a unit at the edge and invalid moves are atomic", () => {
   command("translate PC1,PC2 200 0");
   assert.equal(state().devices.PC2.x - state().devices.PC1.x, 44);
 });
+test("Shift selection recolors the device without drawing a surrounding rectangle", () => {
+  loadSession("");
+  const previous = globalThis.paint;
+  const paints = [];
+  globalThis.paint = (...args) => paints.push(args);
+  try {
+    pointer(302, 482, { click: 1, shift: 1 });
+    paints.length = 0;
+    pointer(0, 0);
+    assert.ok(
+      paints.some(
+        ([type, x, y, w, h, c]) => type === 0 && c === 0x93ebcf && x < 350,
+      ),
+    );
+    assert.ok(
+      !paints.some(
+        ([type, x, y]) =>
+          [4, 7].includes(type) && x < 340 && y > 390 && y < 530,
+      ),
+    );
+  } finally {
+    globalThis.paint = previous;
+  }
+});
