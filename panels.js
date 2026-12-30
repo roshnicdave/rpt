@@ -32,10 +32,18 @@ export function inspector(
     if (index === i) paint(4, w + 12, y, 236, stride, 0x49303d);
     if (button("", w + 12, y, 236)) choose(i);
     dot(w + 28, y + 16, portColor(s, id, p));
-    text(p, w + 44, y + 8, ink, 15);
+    text(p, w + 39, y + 8, ink, 15);
+    text(
+      v.ports[p].mode === "trunk" ? "trunk" : String(v.ports[p].access),
+      w + 222,
+      y + 9,
+      muted,
+      13,
+      true,
+    );
     text(
       c ? peer(c, id).join("  ") : v.ports[p].shutdown ? "disabled" : "-",
-      w + 133,
+      w + 116,
       y + 8,
       muted,
       14,

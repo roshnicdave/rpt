@@ -17,8 +17,8 @@ function getTerm(id) {
   if (!sessions.has(id)) sessions.set(id, new Console());
   return sessions.get(id);
 }
-import { initial, run, mac, help } from "./engine.js";
-import { objective, lesson } from "./lesson.js";
+import { initial, run, mac, help, verified } from "./engine.js";
+import { objective, lesson, trunkLab } from "./lesson.js";
 import { art } from "./art.js";
 import { Replay } from "./replay.js";
 const replay = new Replay();
@@ -49,9 +49,23 @@ function notify(text) {
   msg = text;
   until = now + 4;
 }
+let otherLab;
+function clearView() {
+  sessions.clear();
+  group.clear();
+  camera.reset();
+  drag = background = patch = null;
+  selected = mode = focus = iosId = link = pinned = msg = input = "";
+  lastPing = 0;
+  replay.start = -Infinity;
+  replay.held = null;
+}
 globalThis.loadSession = (data) => {
   const saved = data ? JSON.parse(data) : { state: initial() };
+  if (!data || s?.lab !== saved.state.lab) clearView();
+  otherLab = saved.otherLab;
   s = upgrade(saved.state);
+  s.lab ??= "first";
   for (const id of group) if (!s.devices[id]) group.delete(id);
   if (!data) {
     group.clear();
@@ -70,9 +84,21 @@ globalThis.loadSession = (data) => {
   lastPing = saved.lastPing;
 };
 let lastPing;
-globalThis.snapshot = () => JSON.stringify({ state: s, passed, lastPing });
+globalThis.snapshot = () =>
+  JSON.stringify({ state: s, passed, lastPing, otherLab });
 globalThis.command = (line) => {
   try {
+    if (line === "lab trunk" || line === "lab first") {
+      const name = line.split(" ")[1];
+      if (s.lab !== name) {
+        const prior = { state: s, passed };
+        s = otherLab?.state ?? initial(name === "trunk" ? trunkLab : lesson);
+        passed = otherLab?.passed ?? false;
+        otherLab = prior;
+        clearView();
+      }
+      return JSON.stringify({ result: name, state: s });
+    }
     const ios = line.match(/^ios\s+(\S+)(?:\s+(.*))?$/i);
     if (ios) {
       const [, id, cmd] = ios;
@@ -102,9 +128,13 @@ globalThis.command = (line) => {
     if (cmd === "ping") {
       replay.play(now);
       lastPing = Date.now();
-      passed =
-        objective(s, false).command === line && result.startsWith("Reply");
-      notify(result);
+      const primary = objective(s, false).command === line;
+      if (primary) passed = result.startsWith("Reply") && verified(s);
+      notify(
+        s.lab === "trunk" && primary && !passed && result.startsWith("Reply")
+          ? "Check both VLANs on the trunk"
+          : result,
+      );
       until += s.trace.length * 0.6;
     } else if (
       !["show", "help", "arp", "mac", "move", "translate"].includes(cmd)
@@ -176,6 +206,11 @@ globalThis.frame = (raw) => {
   if (!modal && mode !== "console" && s.devices[selected]?.kind !== "pc") {
     const ids = Object.keys(s.devices);
     for (const k of keys) {
+      if (k.toLowerCase() === "l" && !selected)
+        return s.lab === "trunk" ? "lab first" : "lab trunk";
+      if (!selected && !mode && s.lab === "trunk" && k === "2")
+        out = "ping PC3 192.168.20.12";
+      if (!selected && !mode && s.lab === "trunk" && k === "1") activate = true;
       if (k === "\t") {
         focus = ids[(ids.indexOf(focus) + 1) % ids.length];
       }
@@ -334,7 +369,15 @@ globalThis.frame = (raw) => {
           : (marked && palette[c]) || parseInt(c, 16),
       );
     text(id, a, b + 24 * z + 4, marked ? mint : hot ? orange : ink, 16, true);
-    if (v.ip) text(v.ip.split("/")[0], a, b + 24 * z + 25, muted, 14, true);
+    if (v.ip)
+      text(
+        v.ip.split("/")[0],
+        a,
+        b + 24 * z + 25,
+        muted,
+        Math.min(14, w / 53),
+        true,
+      );
   }
   if (picked) {
     if (mode === "cable") {
@@ -424,7 +467,18 @@ globalThis.frame = (raw) => {
       ? terminal(s, iosId, getTerm(iosId), entry, keys, helpers)
       : patchPanel(s, patch, helpers, keys);
   }
-  text("/    " + lesson.title, 69, 18, muted);
+  text("/", 63, 18, muted);
+  text(s.lab === "trunk" ? trunkLab.title : lesson.title, 92, 18);
+  if (
+    button(
+      s.lab === "trunk" ? "First ping  [L]" : "VLAN trunk  [L]",
+      196,
+      10,
+      138,
+      muted,
+    )
+  )
+    return s.lab === "trunk" ? "lab first" : "lab trunk";
   if (button("Reset", W - 224, 10, 70, muted)) mode = "reset";
   if (button(">_   /", W - 135, 10, 52)) {
     select("");
@@ -433,8 +487,20 @@ globalThis.frame = (raw) => {
   }
   if (button("?", W - 64, 10, 44)) mode = mode === "hint" ? "" : "hint";
   const task = objective(s, passed);
-  if (!selected && !mode && !focus) text("Enter", 160, 76, muted, 13);
-  if (button(task.label + "  >", 12, 66, 144, orange) || activate) {
+  if (s.lab === "trunk" && task.command) {
+    if (button("VLAN 20  [2]", 158, 66, 119, muted))
+      out = "ping PC3 192.168.20.12";
+  } else if (!selected && !mode && !focus) text("Enter", 160, 76, muted, 13);
+  if (
+    button(
+      task.label + (s.lab === "trunk" && task.command ? "  [1]" : "  >"),
+      12,
+      66,
+      144,
+      passed && s.lab === "trunk" ? mint : orange,
+    ) ||
+    activate
+  ) {
     if (task.device) select(task.device);
     else if (task.command) out = task.command;
     else {
@@ -618,7 +684,12 @@ globalThis.frame = (raw) => {
     if (button("x", W - 54, H - 55, 42)) select("");
   }
   const label =
-    (mode !== "console" && step?.label.replace(" · ", "  -  ")) ||
+    (mode !== "console" &&
+      step &&
+      step.label.replace(" · ", "  -  ") +
+        (step.tags?.some(Boolean)
+          ? "    802.1Q  " + step.tags.find(Boolean)
+          : "")) ||
     (mode === "cable"
       ? link
         ? link + "  >  Select second device"

@@ -121,3 +121,28 @@ test("Shift selection recolors the device without drawing a surrounding rectangl
     globalThis.paint = previous;
   }
 });
+test("two lab slots survive a restart without overwriting the original network", () => {
+  loadSession("");
+  command("add switch");
+  press("l");
+  assert.equal(state().lab, "trunk");
+  assert.match(press("\n"), /No ARP/);
+  for (const c of [
+    "enable",
+    "configure terminal",
+    "interface gi0/1",
+    "switchport trunk allowed vlan add 10",
+  ])
+    command("ios SW2 " + c);
+  assert.match(press("\n"), /^Reply/);
+  assert.ok(JSON.parse(snapshot()).passed);
+  const save = snapshot();
+  loadSession("");
+  loadSession(save);
+  press("l");
+  assert.equal(state().lab, "first");
+  assert.ok(state().devices.SW2);
+  assert.equal(state().devices.PC2.ip, undefined);
+  press("l");
+  assert.ok(JSON.parse(snapshot()).passed);
+});

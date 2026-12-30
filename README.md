@@ -54,6 +54,14 @@ do show ip interface brief
 4. Press Escape twice and ping again. The disabled port blocks delivery. Reopen SW1's IOS console in the same window and enter `no shutdown`, then `end`. Repeat the ping.
 5. To practice rewiring, select Fa0/2 in the switch inspector, press **D**, then **C**. Choose SW1 and PC2, pick an available port and confirm. Check the learned port after another ping.
 
+## VLAN trunk lab
+
+Press **L** on the canvas to swap labs. Each lab retains its own topology and configuration. From the CLI use `lab trunk` or `lab first`.
+
+The VLAN trunk lab starts with two switches and four PCs. **1** tests PC1 to PC2 on VLAN 10. **2** tests PC3 to PC4 on VLAN 20. Repair VLAN 10 while keeping VLAN 20 working. Check both ends of the uplink using `show interfaces trunk`, `show vlan brief` and `show interfaces gi0/1 switchport`. Use **1** again to verify both paths. The check for VLAN 20 runs on a copy of the lab so that it does not change the live ARP cache or MAC table.
+
+The simulator implements static access ports, normal Ethernet VLANs 1–1001 and 802.1Q trunks. The native VLAN defaults to 1. Traffic on the native VLAN travels untagged. Trunks allow all VLANs until explicitly restricted. An allowed VLAN must exist on the receiving switch to forward traffic. See [Cisco's VLAN configuration guide](https://www.cisco.com/c/en/us/td/docs/switches/lan/catalyst2960/software/release/15-0_1_se/configuration/guide/scg2960/swvlan.pdf).
+
 ## Canvas
 
 On a Mac trackpad, pinch to zoom at the pointer and slide two fingers to pan. With a mouse, drag empty space to pan or hold Control while scrolling to zoom. Press **0** to restore the original view without changing the lab.
@@ -95,6 +103,6 @@ ios SW1 copy running-config startup-config
 
 The first lab simulates IPv4 hosts on layer 2 switches, MAC learning, ARP and ICMP. The copper port layout follows the [Catalyst 2960-8TC-L](https://www.cisco.com/c/dam/en_us/solutions/small-business/products/routers-switches/catalyst-2960-series-switches/C78-481303-02-2960-LAN-DS-0402.pdf). Each PC has one fixed MDI FastEthernet NIC. Switch ports default to [auto-MDIX](https://www.cisco.com/c/en/us/td/docs/switches/lan/catalyst2960/software/release/15-0_1_se/configuration/guide/scg2960/swint.pdf). Try `no mdix auto` to test cable polarity.
 
-The IOS-style console implements a subset of EXEC, global configuration and interface modes, including hostname, descriptions, administrative state, auto-MDIX and running/startup configuration snapshots. It uses simplified output and errors. The lab persists running state across launches. Device reload, SFP, VLAN configuration, STP, routing and timer-based aging are outside this version. All ports share VLAN 1. Links forward immediately and loops are rejected. Replay timing is illustrative.
+The IOS-style console implements a subset of EXEC, global configuration and interface modes, including hostname, descriptions, administrative state, auto-MDIX and running/startup configuration snapshots. It uses simplified output and errors. The lab persists running state across launches. Device reload, SFP, DTP, VTP, STP, routing and timer-based aging are outside this version. New ports start in access VLAN 1. Links forward immediately and loops are rejected. Replay timing is illustrative.
 
 The executable embeds [QuickJS-NG](https://github.com/quickjs-ng/quickjs) to run the shared simulation and uses [raylib](https://github.com/raysan5/raylib) for native graphics.

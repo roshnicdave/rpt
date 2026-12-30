@@ -35,6 +35,21 @@ try {
   assert.match(down.result, /Timed out/);
   await run("ios SW1 no shutdown");
   assert.match((await run("ping PC1 192.168.1.37")).result, /Reply/);
+  await run("lab trunk");
+  assert.match((await run("ping PC1 192.168.10.12")).result, /No ARP/);
+  assert.match((await run("ping PC3 192.168.20.12")).result, /Reply/);
+  for (const cmd of [
+    "enable",
+    "configure terminal",
+    "interface gi0/1",
+    "switchport trunk allowed vlan add 10",
+  ])
+    await run("ios SW2 " + cmd);
+  assert.match((await run("ping PC1 192.168.10.12")).result, /Reply/);
+  assert.equal(
+    (await run("lab first")).state.devices.PC2.ip,
+    "192.168.1.37/24",
+  );
 } finally {
   proc.stdin.end();
   await once(proc, "exit");
